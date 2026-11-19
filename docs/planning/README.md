@@ -14,7 +14,7 @@ Baca dengan urutan ini:
 ## Mulai cepat per anggota
 
 ```powershell
-git clone <URL> bpic17-analyzer
+git clone https://github.com/AkmalFazli27/bpic17-analyzer.git bpic17-analyzer
 cd bpic17-analyzer
 git checkout feat/a1-core   # ganti sesuai anggota
 python -m venv .venv

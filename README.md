@@ -71,6 +71,8 @@ Kelompok 5 mahasiswa. PDF instruksi menulis 4 mahasiswa; kelompok ini 5 orang da
 Mulai cepat:
 
 ```powershell
+git clone https://github.com/AkmalFazli27/bpic17-analyzer.git bpic17-analyzer
+cd bpic17-analyzer
 git checkout feat/a1-core   # ganti sesuai anggota
 git pull
 python -m venv .venv
