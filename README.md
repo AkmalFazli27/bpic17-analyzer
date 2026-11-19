@@ -9,6 +9,7 @@ Tahap 1 scaffold. Seluruh antarmuka dan modul analisis berupa stub yang siap dii
 ## Kebutuhan
 
 - Python 3.11+
+- PySide6-Essentials (cukup untuk QtWidgets/QtCore; install PySide6 penuh jika perlu)
 - Windows (utama), Linux/macOS didukung PySide6
 - File `BPIC17.xes` dari 4TU.ResearchData (tidak di-commit)
 

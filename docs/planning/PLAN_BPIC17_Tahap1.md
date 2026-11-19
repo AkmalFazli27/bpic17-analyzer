@@ -236,7 +236,7 @@ Create `requirements.txt`:
 # Pin exact versions after the first clean install on the demo machine.
 pm4py>=2.7,<3
 pandas>=2.0,<3
-PySide6>=6.6,<7
+PySide6-Essentials>=6.6,<7
 pytest>=8.0,<9
 ```
 
@@ -251,7 +251,7 @@ requires-python = ">=3.11"
 dependencies = [
     "pm4py>=2.7,<3",
     "pandas>=2.0,<3",
-    "PySide6>=6.6,<7",
+    "PySide6-Essentials>=6.6,<7",
 ]
 
 [tool.pytest.ini_options]
