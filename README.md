@@ -60,6 +60,25 @@ notebooks/     prototipe PM4Py (bukan deliverable)
 
 Kelompok 5 mahasiswa. PDF instruksi menulis 4 mahasiswa; kelompok ini 5 orang dan pembagian tugas disesuaikan dengan persetujuan dosen. Lihat `docs/planning/PRD_BPIC17_Tahap1.md`.
 
+| Anggota | Fokus | Branch | Plan |
+|---|---|---|---|
+| A1 | Core, loader, durations, overview, 11.22 | `feat/a1-core` | `docs/planning/PLAN_ANGGOTA_1.md` |
+| A2 | `filter_contains`, 11.7 A-C, penggabung 11.7 | `feat/a2-ex117-abc` | `docs/planning/PLAN_ANGGOTA_2.md` |
+| A3 | `filter_endpoint`, 11.7 D-E, Case Explorer, ekspor | `feat/a3-ex117-de-explorer` | `docs/planning/PLAN_ANGGOTA_3.md` |
+| A4 | `get_complete_occurrences`, 11.15, lifecycle | `feat/a4-ex1115` | `docs/planning/PLAN_ANGGOTA_4.md` |
+| A5 | 11.18, GUI PySide6, workers, integrasi, QA | `feat/a5-gui-ex1118` | `docs/planning/PLAN_ANGGOTA_5.md` |
+
+Mulai cepat:
+
+```powershell
+git checkout feat/a1-core   # ganti sesuai anggota
+git pull
+python -m venv .venv
+.venv\\Scripts\\Activate.ps1
+pip install -r requirements.txt
+pytest -q
+```
+
 ## Aturan penting
 
 - Semua jawaban dihitung dari log yang dipilih pengguna; tidak ada angka hard-coded.
