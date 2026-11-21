@@ -9,6 +9,7 @@ venv/
 # Data
 data/*.xes
 data/*.csv
+datasets/
 exports/*
 !exports/.gitkeep
 

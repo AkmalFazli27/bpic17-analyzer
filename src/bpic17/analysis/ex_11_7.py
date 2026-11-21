@@ -8,5 +8,5 @@ from bpic17.models import AnalysisResult
 
 
 def run_11_7(df: pd.DataFrame) -> list[AnalysisResult]:
-    # TODO A2: run_abc + run_de setelah A3 merge.
-    raise NotImplementedError("run_11_7 belum diimplementasikan oleh A2")
+    """Gabungkan jawaban 11.7 A-C (A2) dan 11.7 D-E (A3) tanpa duplikasi logika."""
+    return run_abc(df) + run_de(df)
