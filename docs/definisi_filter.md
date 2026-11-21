@@ -33,6 +33,10 @@ Dua complete occurrence pada case yang sama memiliki `org:resource` identik dan 
 ## Eventually follows
 
 Ada posisi `i < j` dengan activity pertama di `i` dan activity kedua di `j`.
+Untuk Exercise 11.22, activity pertama adalah `O_Cancelled` dan activity kedua
+adalah `O_Accepted`. Event di antaranya diperbolehkan. Analisis berada pada
+level case: satu case yang memiliki beberapa pasangan tetap dihitung satu kali,
+dan tidak boleh disamakan dengan endpoint `O_Cancelled` pada Exercise 11.7 E.
 
 ## Persentase 11.22
 
