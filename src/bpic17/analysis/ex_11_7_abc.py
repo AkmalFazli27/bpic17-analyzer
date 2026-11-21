@@ -2,9 +2,183 @@ from __future__ import annotations
 
 import pandas as pd
 
+from bpic17 import config
+from bpic17.core.durations import mean_cycle_days
+from bpic17.core.filters_contains import filter_contains
 from bpic17.models import AnalysisResult
 
 
+def _unique_case_ids(df: pd.DataFrame) -> list[str]:
+    """Case ID unik sesuai urutan kemunculan pertama pada log aktif."""
+    if df.empty:
+        return []
+    return df[config.CASE_ID].dropna().unique().tolist()
+
+
+def _empty_evidence() -> pd.DataFrame:
+    return pd.DataFrame(columns=config.EVIDENCE_COLUMNS)
+
+
+def _trigger_evidence(
+    df: pd.DataFrame,
+    case_ids: list[str],
+    activity: str,
+) -> pd.DataFrame:
+    """Event pemicu untuk case terpilih dengan posisi 0-based pada trace utuh.
+
+    ``position`` dihitung sebelum filter event sehingga evidence menunjukkan
+    posisi event di dalam trace asli, bukan posisi di antara event pemicu.
+    """
+    if df.empty or not case_ids:
+        return _empty_evidence()
+
+    work = df.copy().reset_index(drop=True)
+    if config.ORDER not in work.columns:
+        work[config.ORDER] = range(len(work))
+
+    work = work.sort_values(
+        [config.CASE_ID, config.TIMESTAMP, config.ORDER],
+        kind="mergesort",
+    )
+    work["_position"] = work.groupby(config.CASE_ID, sort=False).cumcount()
+
+    selected = work.loc[work[config.CASE_ID].isin(case_ids)].copy()
+    activities = selected[config.ACTIVITY].astype("string").str.strip()
+    mask = activities.eq(activity.strip()).fillna(False)
+    selected = selected.loc[mask]
+
+    evidence = pd.DataFrame(
+        {
+            "case_id": selected[config.CASE_ID],
+            "activity": selected[config.ACTIVITY],
+            "timestamp": selected[config.TIMESTAMP],
+            "lifecycle": (
+                selected[config.LIFECYCLE]
+                if config.LIFECYCLE in selected.columns
+                else None
+            ),
+            "resource": (
+                selected[config.RESOURCE]
+                if config.RESOURCE in selected.columns
+                else None
+            ),
+            "position": selected["_position"].astype(int),
+            "role": "trigger",
+        }
+    )
+    return evidence.loc[:, config.EVIDENCE_COLUMNS].reset_index(drop=True)
+
+
 def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
-    # TODO A2: A, B, C.
-    raise NotImplementedError("run_abc belum diimplementasikan oleh A2")
+    """Jawab Exercise 11.7 A, B, dan C dari log aktif.
+
+    A menghitung Case ID unik, B menghitung rata-rata cycle time seluruh case,
+    dan C menghitung case yang memuat ``O_Accepted`` beserta rata-rata cycle
+    time trace utuhnya.
+
+    Durasi selalu dihitung oleh ``mean_cycle_days`` milik modul
+    ``core.durations`` (A1). Modul ini sengaja tidak menduplikasi logika
+    perhitungan durasi.
+    """
+    all_case_ids = _unique_case_ids(df)
+    total_cases = len(all_case_ids)
+
+    result_a = AnalysisResult(
+        code="11.7-A",
+        title="Total case",
+        rule=(
+            "Hitung jumlah Case ID unik pada log aktif; setiap case dihitung "
+            "satu kali."
+        ),
+        n_cases=total_cases,
+        denominator=total_cases,
+        percentage=100.0 if total_cases else None,
+        mean_cycle_days=None,
+        case_ids=all_case_ids,
+        evidence=None,
+        notes=[
+            "Satu Case ID unik dihitung satu kali.",
+            "Denominator adalah seluruh case pada log aktif.",
+        ],
+        details={"unit": "cases"},
+    )
+
+    mean_all_days = mean_cycle_days(df) if all_case_ids else None
+    if mean_all_days is not None:
+        mean_all_days = float(mean_all_days)
+
+    result_b = AnalysisResult(
+        code="11.7-B",
+        title="Rata-rata cycle time seluruh case",
+        rule=(
+            "Hitung rata-rata cycle time seluruh case pada log aktif dari "
+            "timestamp event pertama hingga terakhir setiap case."
+        ),
+        n_cases=total_cases,
+        denominator=total_cases,
+        percentage=None,
+        mean_cycle_days=mean_all_days,
+        case_ids=list(all_case_ids),
+        evidence=None,
+        notes=[
+            "Cycle time per case = timestamp event terakhir - timestamp event "
+            "pertama.",
+            "Rata-rata dihitung dalam hari dari seluruh case pada log aktif.",
+        ],
+        details={"unit": "days"},
+    )
+
+    accepted_case_ids = filter_contains(df, config.ACT_O_ACCEPTED)
+    accepted_count = len(accepted_case_ids)
+    mean_accepted_days = (
+        mean_cycle_days(df, accepted_case_ids) if accepted_case_ids else None
+    )
+    if mean_accepted_days is not None:
+        mean_accepted_days = float(mean_accepted_days)
+
+    evidence_c = _trigger_evidence(
+        df,
+        accepted_case_ids,
+        config.ACT_O_ACCEPTED,
+    )
+
+    result_c = AnalysisResult(
+        code="11.7-C",
+        title="Case dengan O_Accepted",
+        rule=(
+            f"Pilih case yang memiliki minimal satu event "
+            f"{config.ACT_O_ACCEPTED}; hitung jumlah case dan rata-rata cycle "
+            "time dari trace utuh."
+        ),
+        n_cases=accepted_count,
+        denominator=total_cases,
+        percentage=(
+            accepted_count / total_cases * 100.0 if total_cases else None
+        ),
+        mean_cycle_days=mean_accepted_days,
+        case_ids=accepted_case_ids,
+        evidence=evidence_c,
+        notes=[
+            (
+                f"Case dengan beberapa event {config.ACT_O_ACCEPTED} tetap "
+                "dihitung satu kali."
+            ),
+            (
+                "Cycle time dihitung dari seluruh event dalam case, bukan "
+                f"hanya event {config.ACT_O_ACCEPTED}."
+            ),
+            "Denominator adalah seluruh case pada log aktif.",
+            (
+                "Evidence memuat semua event "
+                f"{config.ACT_O_ACCEPTED} pada case terpilih dengan "
+                "role='trigger'."
+            ),
+        ],
+        details={
+            "unit": "days",
+            "trigger_activity": config.ACT_O_ACCEPTED,
+            "n_trigger_events": int(len(evidence_c)),
+        },
+    )
+
+    return [result_a, result_b, result_c]
