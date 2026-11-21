@@ -54,7 +54,6 @@ dipakai untuk menghitung sebaran lifecycle lengkap.
 |---|---:|---|
 | complete-only (aturan >= 2) | 12 | `exports/filter_ex1115.csv` |
 | semua status (aturan >= 2) | 303 | pembanding yang diberikan, belum diverifikasi ulang |
-| semua status (angka scaffold lama) | 20 | usang, diganti |
 
 Rincian yang dapat dibuktikan dari export Disco:
 
@@ -68,7 +67,7 @@ aturan yang dipakai sama (>= 2 event per case), selisih pasti berasal dari event
 aktivitas tersebut yang berstatus selain `complete`; tetapi jumlah dan
 sebarannya harus diukur pada XES lengkap. Karena itu `run_11_15` menghitung
 kedua angka dari log aktif dan menaruhnya di `notes`, bukan memakai angka
-acuan. Angka 13 dan 20 pada scaffold awal tidak dipakai lagi.
+acuan.
 
 ## Contoh case bukti
 

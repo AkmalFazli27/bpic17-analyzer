@@ -72,8 +72,7 @@ Application_473455481   Application_534041276   Application_612471425
 
 Catatan: pembanding "semua status" sebesar 303 belum diverifikasi ulang karena
 XES lengkap tidak ada. `run_11_15` menghitung angka itu dari log aktif dan
-menuliskannya di `notes`. Angka 13/20 pada scaffold awal sudah diganti dengan
-12/303.
+menuliskannya di `notes`.
 
 ## Catatan implementasi
 
