@@ -50,7 +50,8 @@ python -m pytest -q
 ```
 
 Skip berasal dari `PySide6`, `pm4py`, dan `mean_cycle_days` milik A1 yang
-belum tersedia.
+belum tersedia. Setelah seluruh branch digabung di `feat/a3-integration`,
+suite penuh menghasilkan **68 passed, 8 skipped**.
 
 ## Hasil validasi BPIC17
 
@@ -96,6 +97,25 @@ Yang harus dicatat dari hasil asli:
   notes. CSV cases memuat `case_id`, `code`, `rule`, `n_cases`, dan
   `denominator`; evidence opsional digabung berdasarkan `case_id`.
 - Case Explorer menampilkan `lifecycle` dan `resource` jika kolomnya tersedia.
+
+## Reset dan re-run
+
+Semua fungsi analisis A3 bersifat murni dan tidak menyimpan state:
+`filter_endpoint(df, ...)`, `run_de(df)`, `get_case_events(df, ...)`,
+`search_cases(...)`, dan exporter hanya membaca argumennya. Untuk
+mengembalikan tampilan ke log aktif tanpa impor ulang, GUI cukup memanggil
+`run_de(df)` (dan `run_abc(df)` untuk A–C) lagi dengan DataFrame log yang
+sama, lalu mengganti daftar `AnalysisResult` yang ditampilkan. Tidak ada
+cache atau state global yang perlu di-reset.
+
+## Konsistensi pencocokan aktivitas
+
+- `filter_endpoint` dan evidence D/E menormalkan spasi serta huruf besar/kecil.
+- D memakai `filter_contains` milik A2 yang secara kontrak **case-sensitive**
+  (lihat docstring modul tersebut). Pada BPIC17 nama aktivitas sudah kanonik
+  (`O_Refused`, `O_Cancelled`), sehingga tidak memengaruhi angka acuan.
+- Jika kelak log memakai variasi kapitalisasi, normalisasi sebaiknya
+  dilakukan di loader/A1 atau disepakati ulang di A2, bukan diduplikasi di A3.
 
 ## Kendala
 
