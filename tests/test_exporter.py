@@ -104,6 +104,25 @@ def test_get_case_events_missing_case_returns_empty():
     assert list(events.columns) == config.EVIDENCE_COLUMNS
 
 
+def test_get_case_events_includes_lifecycle_and_resource():
+    df = make_log(
+        [
+            {
+                "case": "C1",
+                "activity": "A",
+                "timestamp": "2020-01-01 00:00:00",
+                "lifecycle": "complete",
+                "resource": "R1",
+            }
+        ]
+    )
+
+    events = get_case_events(df, "C1")
+
+    assert events.loc[0, "lifecycle"] == "complete"
+    assert events.loc[0, "resource"] == "R1"
+
+
 def test_get_case_events_handles_missing_optional_columns():
     df = make_log(
         [

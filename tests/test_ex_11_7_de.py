@@ -319,8 +319,10 @@ def test_run_de_d_evidence_role_trigger():
         ]
     )
 
-    evidence = run_de(df)[0].evidence
+    result = run_de(df)[0]
+    evidence = result.evidence
 
+    assert result.n_cases == 1
     assert list(evidence.columns) == config.EVIDENCE_COLUMNS
     assert len(evidence) == 2
     assert (evidence["activity"] == config.ACT_O_REFUSED).all()
