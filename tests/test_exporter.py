@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from bpic17 import config
+from bpic17.export.exporter import export_cases, export_summary
 from bpic17.explorer.case_detail import (
     case_memberships,
     get_case_events,
@@ -12,16 +13,27 @@ from bpic17.models import AnalysisResult
 from tests.helpers import make_log
 
 
-def _make_result(code: str, case_ids: list[str]) -> AnalysisResult:
+def _make_result(
+    code: str,
+    case_ids: list[str],
+    *,
+    evidence: pd.DataFrame | None = None,
+    notes: list[str] | None = None,
+    denominator: int | None = None,
+) -> AnalysisResult:
     return AnalysisResult(
         code=code,
         title=code,
         rule="rule",
         n_cases=len(case_ids),
-        denominator=len(case_ids),
+        denominator=(
+            denominator if denominator is not None else len(case_ids)
+        ),
         percentage=100.0 if case_ids else None,
         mean_cycle_days=None,
         case_ids=case_ids,
+        evidence=evidence,
+        notes=notes or [],
     )
 
 
@@ -164,3 +176,153 @@ def test_case_memberships_missing_case_returns_empty():
     result = _make_result("11.7-C", ["C1"])
 
     assert case_memberships(make_log([]), "C2", [result]) == []
+
+
+# ---------------------------------------------------------------------------
+# Exporter
+# ---------------------------------------------------------------------------
+
+
+def test_export_summary_round_trip(tmp_path):
+    result = _make_result(
+        "11.7-C",
+        ["C1"],
+        notes=["satu", "dua"],
+        denominator=2,
+    )
+    path = tmp_path / "summary.csv"
+
+    export_summary([result], str(path))
+
+    df = pd.read_csv(path)
+    assert df.loc[0, "code"] == "11.7-C"
+    assert df.loc[0, "n_cases"] == 1
+    assert df.loc[0, "denominator"] == 2
+    assert df.loc[0, "rule"] == "rule"
+    assert df.loc[0, "notes"] == "satu | dua"
+
+
+def test_export_summary_has_required_columns(tmp_path):
+    path = tmp_path / "summary.csv"
+
+    export_summary([_make_result("11.7-C", ["C1"])], str(path))
+
+    df = pd.read_csv(path)
+    assert {
+        "code",
+        "title",
+        "rule",
+        "n_cases",
+        "denominator",
+        "percentage",
+        "mean_cycle_days",
+        "notes",
+    }.issubset(df.columns)
+
+
+def test_export_summary_empty_results_writes_header(tmp_path):
+    path = tmp_path / "summary.csv"
+
+    export_summary([], str(path))
+
+    df = pd.read_csv(path)
+    assert df.empty
+    assert "code" in df.columns
+    assert "denominator" in df.columns
+
+
+def test_export_cases_round_trip(tmp_path):
+    result = _make_result("11.7-C", ["C1"], denominator=2)
+    path = tmp_path / "cases.csv"
+
+    export_cases(result, str(path))
+
+    df = pd.read_csv(path)
+    assert df.loc[0, "case_id"] == "C1"
+    assert df.loc[0, "code"] == "11.7-C"
+    assert df.loc[0, "denominator"] == 2
+    assert df.loc[0, "rule"] == "rule"
+
+
+def test_export_cases_with_evidence(tmp_path):
+    evidence = pd.DataFrame(
+        [
+            {
+                "case_id": "C1",
+                "activity": "O_Accepted",
+                "timestamp": pd.Timestamp("2020-01-01 00:00:00"),
+                "lifecycle": "complete",
+                "resource": "R1",
+                "position": 0,
+                "role": "trigger",
+            },
+            {
+                "case_id": "C1",
+                "activity": "O_Accepted",
+                "timestamp": pd.Timestamp("2020-01-02 00:00:00"),
+                "lifecycle": "complete",
+                "resource": "R1",
+                "position": 1,
+                "role": "trigger",
+            },
+        ],
+        columns=config.EVIDENCE_COLUMNS,
+    )
+    result = _make_result("11.7-C", ["C1"], evidence=evidence)
+    path = tmp_path / "cases.csv"
+
+    export_cases(result, str(path), include_evidence=True)
+
+    df = pd.read_csv(path)
+    assert len(df) == 2
+    assert set(df["case_id"]) == {"C1"}
+    assert set(df["activity"]) == {"O_Accepted"}
+    assert df["position"].tolist() == [0, 1]
+    assert (df["role"] == "trigger").all()
+
+
+def test_export_cases_without_evidence_has_minimal_columns(tmp_path):
+    evidence = pd.DataFrame(
+        [
+            {
+                "case_id": "C1",
+                "activity": "O_Accepted",
+                "timestamp": pd.Timestamp("2020-01-01 00:00:00"),
+                "lifecycle": "complete",
+                "resource": "R1",
+                "position": 0,
+                "role": "trigger",
+            }
+        ],
+        columns=config.EVIDENCE_COLUMNS,
+    )
+    result = _make_result("11.7-C", ["C1"], evidence=evidence)
+    path = tmp_path / "cases.csv"
+
+    export_cases(result, str(path), include_evidence=False)
+
+    df = pd.read_csv(path)
+    assert "activity" not in df.columns
+    assert "case_id" in df.columns
+
+
+def test_export_cases_empty_case_ids(tmp_path):
+    result = _make_result("11.7-C", [], denominator=2)
+    path = tmp_path / "cases.csv"
+
+    export_cases(result, str(path))
+
+    df = pd.read_csv(path)
+    assert df.empty
+    assert "case_id" in df.columns
+
+
+def test_export_uses_utf8_sig(tmp_path):
+    summary_path = tmp_path / "summary.csv"
+    cases_path = tmp_path / "cases.csv"
+
+    export_summary([_make_result("11.7-C", ["C1"])], str(summary_path))
+    export_cases(_make_result("11.7-C", ["C1"]), str(cases_path))
+
+    assert summary_path.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert cases_path.read_bytes().startswith(b"\xef\xbb\xbf")
