@@ -32,34 +32,53 @@ Peran: **Exercise 11.15, helper complete occurrence, dan dokumentasi lifecycle**
 
 `tests/test_ex_11_15_bpic17.py`:
 
-- jumlah case dibandingkan dengan export Disco (12);
-- ID case dibandingkan dua arah; selisih dicetak dan dijadikan `xfail`;
+- jumlah case dibandingkan dengan acuan complete-only 13 (PRD/Celonis);
+- ID dari export Disco diperiksa sebagai subset hasil XES;
+- `Application_900460993` dicatat sebagai celah export yang diketahui;
 - denominator sama dengan jumlah case unik pada log;
 - evidence hanya berisi lifecycle `complete`.
 
 Hasil lokal:
 
 ```text
-py -3 -m pytest tests/test_ex_11_15.py -v
+py -3 -m pytest tests/test_ex_11_15.py -q
 10 passed
 
-py -3 -m pytest -q
-78 passed, 12 skipped
+py -3 -m pytest tests/test_ex_11_15_bpic17.py -q
+4 passed
+
+py -3 -m pytest -q -m "not slow"
+91 passed, 1 skipped, 9 deselected
 ```
 
-Skip berasal dari `PySide6` (GUI), `pm4py`/XES yang tidak tersedia, dan
-`mean_cycle_days` milik A1 yang masih stub.
+Skip berasal dari `PySide6` (GUI) yang tidak terpasang. Tes bertanda `slow`
+dijalankan terpisah karena membaca XES penuh; `test_ex_11_15_bpic17.py` sudah
+lulus dengan XES asli.
 
 ## Hasil validasi BPIC17
 
-Dataset XES dan `pm4py` tidak tersedia di workspace, sehingga
-`tests/test_ex_11_15_bpic17.py` di-skip. Validasi yang dapat dilakukan memakai
-`exports/filter_ex1115.csv`:
+Dataset XES tersedia di `data/BPI Challenge 2017.xes` (di-gitignore) dan
+`pm4py` terpasang, sehingga `tests/test_ex_11_15_bpic17.py` berjalan pada data
+asli.
 
-- 252 event, 12 case, semuanya `lifecycle:transition = complete`;
-- 25 event `W_Assess potential fraud`;
-- 12 case dengan >= 2 occurrence;
-- `Application_1292983087` memiliki 3 occurrence, 11 case lain memiliki 2.
+Hasil dari XES:
+
+- denominator 31.509 case;
+- 282 event `complete` aktivitas target di seluruh log;
+- 13 case dengan >= 2 complete occurrence, total 27 event;
+- `Application_1292983087` memiliki 3 occurrence, 11 case lain memiliki 2, dan
+  `Application_900460993` memiliki 2;
+- varian semua status: 3.282 event dan 303 case.
+
+Export Disco `exports/filter_ex1115.csv` hanya memuat 12 case (252 event, 25
+event aktivitas target, semuanya `complete`). Export tersebut tidak memuat
+`Application_900460993`, padahal XES mencatat dua event complete pada
+2016-03-22. Karena itu:
+
+- 13 case sesuai acuan complete-only pada PRD/Celonis;
+- seluruh 12 ID pada export Disco ada di hasil XES;
+- selisih 1 case dijelaskan oleh export yang tidak lengkap, bukan oleh aturan
+  perhitungan.
 
 Case ID acuan dari export Disco:
 
@@ -70,9 +89,9 @@ Application_287618269   Application_412627378   Application_438711887
 Application_473455481   Application_534041276   Application_612471425
 ```
 
-Catatan: pembanding "semua status" sebesar 303 belum diverifikasi ulang karena
-XES lengkap tidak ada. `run_11_15` menghitung angka itu dari log aktif dan
-menuliskannya di `notes`.
+Pembanding "semua status" sebesar 303 sudah diverifikasi ulang pada XES
+lengkap (3.282 event). `run_11_15` tetap menghitung angka itu dari log aktif
+dan menuliskannya di `notes`, bukan memakai konstanta.
 
 ## Catatan implementasi
 
@@ -89,14 +108,19 @@ menuliskannya di `notes`.
 
 ## Kendala
 
-- XES BPIC17 tidak ada di workspace; validasi angka asli dan trace lengkap
-  belum dapat dijalankan.
-- `pm4py` belum terpasang.
+- Export Disco `exports/filter_ex1115.csv` tidak lengkap: 12 case, sedangkan
+  XES menghasilkan 13. Export dipakai sebagai pembanding informatif.
 - `mean_cycle_days` dan `load_xes` milik A1 masih stub; tes memakai test double
   dan script memakai fallback.
 
 ## Review
 
-Review `tests/test_ex_11_22.py` belum dapat dilakukan karena
-`src/bpic17/analysis/ex_11_22.py` masih stub pada branch ini. Review menyusul
-setelah A1 mengimplementasikan modul tersebut.
+`src/bpic17/analysis/ex_11_22.py` sudah terisi setelah merge `main`. Review
+`run_11_22` dan `tests/test_ex_11_22.py`:
+
+- aturan sudah level case: `O_Cancelled` harus muncul sebelum `O_Accepted`;
+- satu case dihitung sekali walau ada beberapa pasangan;
+- urutan memakai `(timestamp, _order)` sehingga timestamp sama tetap stabil;
+- `py -3 -m pytest tests/test_ex_11_22.py -q` → 3 passed.
+
+Tidak ditemukan masalah yang menghalangi merge.

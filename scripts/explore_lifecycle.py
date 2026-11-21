@@ -33,6 +33,7 @@ from scripts.analyze_a2_ex117_abc import _normalize_contract  # noqa: E402
 
 DATASET_CANDIDATES = [
     REPO / "datasets" / "BPI Challenge 2017.xes.gz",
+    REPO / "data" / "BPI Challenge 2017.xes",
     REPO / "data" / "BPIC17.xes",
 ]
 DEFAULT_DISCO_EXPORT = REPO / "exports" / "filter_ex1115.csv"
