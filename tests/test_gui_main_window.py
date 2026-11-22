@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+pytest.importorskip("PySide6")
+
+from bpic17.gui import dataset_io
+from bpic17.gui.main_window import MainWindow
+from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.models import LogInfo
+from tests.gui_helpers import wait_until
+from tests.helpers import make_log
+
+PAGE_LABELS = [
+    "Dataset",
+    "Overview",
+    "Exercise 11.7",
+    "Exercise 11.15",
+    "Exercise 11.18",
+    "Exercise 11.22",
+    "Explorer",
+    "Export",
+    "About",
+]
+
+
+def _log_info(df: pd.DataFrame, file_name: str = "sample.xes") -> LogInfo:
+    return LogInfo(
+        file_name=file_name,
+        status="valid",
+        n_cases=int(df["case:concept:name"].nunique()),
+        n_events=len(df),
+        attributes=list(df.columns),
+    )
+
+
+def _sample_log() -> pd.DataFrame:
+    return make_log(
+        [
+            {"case": "C1", "activity": "A", "timestamp": "2020-01-01"},
+            {"case": "C1", "activity": "B", "timestamp": "2020-01-02"},
+            {"case": "C2", "activity": "A", "timestamp": "2020-01-01"},
+        ]
+    )
+
+
+def test_main_window_navigation_and_menus(qt_app):
+    window = MainWindow()
+
+    assert window.windowTitle() == "BPIC17 Analyzer"
+    assert window.size().width() == 1200
+    assert window.size().height() == 800
+    assert window.navigation_list.count() == len(PAGE_LABELS)
+    assert window.page_stack.count() == len(PAGE_LABELS)
+    assert [
+        window.navigation_list.item(index).text()
+        for index in range(window.navigation_list.count())
+    ] == PAGE_LABELS
+    assert "Open" in window.open_action.text()
+    assert "xit" in window.exit_action.text()
+
+    window.navigation_list.setCurrentRow(4)
+
+    assert window.page_stack.currentIndex() == 4
+    window.close()
+
+
+def test_main_window_uses_shared_state(qt_app):
+    state = AppState()
+    window = MainWindow(state=state)
+    df = _sample_log()
+    info = _log_info(df)
+
+    assert window.state is state
+
+    state.set_dataset(df, info, message="Dataset siap.")
+
+    assert "sample.xes" in window.dataset_label.text()
+    assert "2" in window.counts_label.text()
+    assert "3" in window.counts_label.text()
+    assert window.status_message_label.text() == "Dataset siap."
+    assert wait_until(
+        qt_app,
+        window.worker_runner,
+        lambda: state.overview is not None,
+    )
+    assert window.overview_panel.cases_value.text() == "2"
+    window.close()
+
+
+def test_main_window_status_on_loading_and_error(qt_app):
+    window = MainWindow()
+
+    window.state.set_dataset_status(DatasetStatus.LOADING, "Memuat...")
+
+    assert "Memuat" in window.status_message_label.text()
+    assert not window.open_action.isEnabled()
+
+    window.state.set_dataset_status(DatasetStatus.ERROR, "Gagal.")
+
+    assert window.status_message_label.text() == "Gagal."
+    assert window.open_action.isEnabled()
+    window.close()
+
+
+def test_load_dataset_updates_state(qt_app, monkeypatch):
+    window = MainWindow()
+    df = _sample_log()
+    info = _log_info(df)
+
+    def fake_loader(path, progress_cb=None):
+        if progress_cb is not None:
+            progress_cb(100)
+        return df, info
+
+    monkeypatch.setattr(dataset_io, "load_dataset_file", fake_loader)
+
+    window.load_dataset("fake.xes")
+
+    assert wait_until(
+        qt_app,
+        window.worker_runner,
+        lambda: (
+            window.state.dataset_status is DatasetStatus.READY
+            and window.state.overview is not None
+        ),
+    )
+
+    assert window.state.log_info is info
+    assert window.state.df is df
+    assert "sample.xes" in window.dataset_label.text()
+    assert window.dataset_panel.cases_value.text() == "2"
+    assert window.dataset_panel.events_value.text() == "3"
+    window.close()
+
+
+def test_failed_reimport_clears_previous_dataset(qt_app, monkeypatch):
+    state = AppState()
+    window = MainWindow(state=state)
+    df = _sample_log()
+    info = _log_info(df)
+    state.set_dataset(df, info)
+
+    assert wait_until(
+        qt_app,
+        window.worker_runner,
+        lambda: state.overview is not None,
+    )
+
+    def failing_loader(path, progress_cb=None):
+        raise ValueError("file rusak")
+
+    monkeypatch.setattr(dataset_io, "load_dataset_file", failing_loader)
+
+    window.load_dataset("bad.xes")
+
+    assert wait_until(
+        qt_app,
+        window.worker_runner,
+        lambda: state.dataset_status is DatasetStatus.ERROR,
+    )
+    assert state.df is None
+    assert state.log_info is None
+    assert state.overview is None
+    assert "file rusak" in window.dataset_panel.last_error
+    assert "file rusak" in window.status_message_label.text()
+    window.close()

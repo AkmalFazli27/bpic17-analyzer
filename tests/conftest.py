@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 import pytest
 
 from tests.helpers import make_log
@@ -116,3 +120,14 @@ def same_timestamp_log():
             {"case": "C1", "activity": "A", "timestamp": "2020-01-01 00:00:00"},
         ]
     )
+
+
+@pytest.fixture(scope="session")
+def qt_app():
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+    yield app
