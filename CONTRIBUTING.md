@@ -28,8 +28,17 @@ Buka pull request ke `main`, minimal satu reviewer, dan pastikan `pytest` lulus.
 
 - Satu file satu owner. Jangan mengedit file anggota lain tanpa koordinasi.
 - Gunakan stub dengan signature kontrak yang sama.
-- Jangan commit `.xes`, `exports/`, `.venv`, `__pycache__`.
+- Jangan commit `.xes`, `.xes.gz`, `datasets/`, `exports/`, `.venv`, `__pycache__`.
 - Jangan mengubah kontrak `AnalysisResult`, evidence schema, atau signature tanpa persetujuan tim.
+- Test unit memakai log sintetis; test integration dataset BPIC17 memakai penanda `slow`.
+- Jangan membuat test lulus dengan mock/shim sementara untuk dependency yang sudah tersedia.
+
+## Menjalankan test
+
+```powershell
+py -3.12 -m pytest -q
+py -3.12 -m pytest -q -m "not slow"
+```
 
 ## Gaya commit
 
