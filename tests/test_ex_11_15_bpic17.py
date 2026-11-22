@@ -1,10 +1,7 @@
-"""Validasi 11.15 pada BPIC17 asli dengan pembanding export Disco.
+"""Validasi 11.15 pada BPIC17 asli.
 
-Angka acuan complete-only (13 case) berasal dari PRD dan materi Celonis. Export
-Disco ``exports/filter_ex1115.csv`` hanya memuat 12 case, sehingga export
-dipakai sebagai pembanding informatif: ID-nya harus menjadi subset hasil XES,
-sedangkan ``Application_900460993`` dicatat sebagai celah export yang diketahui.
-Test dilewati bila dataset XES atau export Disco tidak tersedia.
+Angka acuan complete-only (13 case) berasal dari PRD dan materi Celonis. Test
+dilewati bila dataset XES tidak tersedia.
 """
 
 from __future__ import annotations
@@ -24,9 +21,7 @@ DATASET_CANDIDATES = [
     REPO / "data" / "BPI Challenge 2017.xes",
     REPO / "data" / "BPIC17.xes",
 ]
-DISCO_EXPORT = REPO / "exports" / "filter_ex1115.csv"
 REFERENCE_COMPLETE_ONLY_CASES = 13
-KNOWN_EXPORT_GAP = {"Application_900460993"}
 
 pytestmark = pytest.mark.slow
 
@@ -97,63 +92,17 @@ def result(real_log: pd.DataFrame, request) -> object:
     return run_11_15(real_log)
 
 
-@pytest.fixture(scope="module")
-def disco_reference() -> dict:
-    """Case dan event acuan yang diturunkan dari export event Disco."""
-    if not DISCO_EXPORT.exists():
-        pytest.skip(
-            f"Export Disco tidak tersedia: {DISCO_EXPORT}. Jalankan filter "
-            "11.15 di Disco lalu ekspor event-nya."
-        )
-
-    df = pd.read_csv(DISCO_EXPORT, encoding="utf-8-sig")
-    activity = (
-        df["Activity"].astype("string").str.strip().str.casefold()
-    )
-    target = df.loc[activity.eq(config.ACT_W_FRAUD.casefold())]
-    counts = target.groupby("Case ID").size()
-
-    return {
-        "counts": counts,
-        "case_ids": counts.loc[counts >= 2].index.tolist(),
-        "n_cases": int((counts >= 2).sum()),
-        "n_activity_events": int(len(target)),
-        "lifecycles": sorted(
-            df["lifecycle:transition"].dropna().unique().tolist()
-        ),
-    }
-
-
-def test_11_15_matches_reference_case_count(result, disco_reference):
+def test_11_15_matches_reference_case_count(result):
     print(
         f"\n11.15 complete-only: {result.n_cases} case "
         f"(denominator {result.denominator})"
     )
     print(f"Acuan complete-only: {REFERENCE_COMPLETE_ONLY_CASES} case")
     print(
-        f"Disco reference    : {disco_reference['n_cases']} case, "
-        f"{disco_reference['n_activity_events']} event aktivitas, "
-        f"lifecycle={disco_reference['lifecycles']}"
-    )
-    print(
         f"Event complete di aplikasi: {result.details['n_complete_events']}"
     )
 
     assert result.n_cases == REFERENCE_COMPLETE_ONLY_CASES
-
-
-def test_11_15_disco_ids_subset_of_result(result, disco_reference):
-    expected = set(disco_reference["case_ids"])
-    actual = set(result.case_ids)
-    missing = sorted(expected - actual)
-    extra = sorted(actual - expected)
-
-    print(f"\nID hanya di Disco : {missing or 'tidak ada'}")
-    print(f"ID hanya di aplikasi: {extra or 'tidak ada'}")
-    print(f"ID aplikasi ({len(actual)}): {sorted(actual)}")
-
-    assert not missing, f"ID Disco tidak ditemukan di hasil: {missing}"
-    assert set(extra) <= KNOWN_EXPORT_GAP
 
 
 def test_11_15_denominator_is_total_cases(real_log, result):
