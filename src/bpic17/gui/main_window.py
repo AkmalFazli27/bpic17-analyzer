@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QPalette
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
     QMainWindow,
     QStackedWidget,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -37,6 +39,63 @@ PAGE_SPECS: tuple[tuple[str, type[QWidget]], ...] = (
 )
 
 
+class _SidebarHeader(QWidget):
+    """App identity block at the top of the sidebar."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedHeight(56)
+        pal = self.palette()
+        pal.setColor(QPalette.ColorRole.Window, QColor("#172554"))
+        self.setAutoFillBackground(True)
+        self.setPalette(pal)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 8, 12, 8)
+        layout.setSpacing(1)
+
+        name_label = QLabel("BPIC17", self)
+        name_font = QFont("Segoe UI", 12)
+        name_font.setBold(True)
+        name_label.setFont(name_font)
+        name_label.setStyleSheet("color: #FFFFFF; background: transparent;")
+
+        sub_label = QLabel("Process Analyzer", self)
+        sub_font = QFont("Segoe UI", 8)
+        sub_label.setFont(sub_font)
+        sub_label.setStyleSheet("color: #93C5FD; background: transparent;")
+
+        layout.addWidget(name_label)
+        layout.addWidget(sub_label)
+
+
+class _SidebarContainer(QWidget):
+    """Full sidebar: header + navigation list."""
+
+    def __init__(self, nav_list: QListWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFixedWidth(210)
+        pal = self.palette()
+        pal.setColor(QPalette.ColorRole.Window, QColor("#172554"))
+        self.setAutoFillBackground(True)
+        self.setPalette(pal)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        self._header = _SidebarHeader(self)
+        layout.addWidget(self._header)
+
+        sep = QWidget(self)
+        sep.setFixedHeight(1)
+        sep.setStyleSheet("background: #1E3A8A;")
+        layout.addWidget(sep)
+
+        # Give nav_list stretch factor 1 so it fills the sidebar without an extra stretch gap
+        layout.addWidget(nav_list, 1)
+
+
 class MainWindow(QMainWindow):
     def __init__(
         self,
@@ -46,6 +105,7 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         self.setWindowTitle("BPIC17 Analyzer")
         self.resize(1200, 800)
+        self.setMinimumSize(1024, 600)
 
         self.state = state if state is not None else AppState(self)
         self.worker_runner = WorkerRunner(self)
@@ -69,50 +129,32 @@ class MainWindow(QMainWindow):
 
     def _build_ui(self) -> None:
         container = QWidget(self)
-        layout = QHBoxLayout(container)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        container.setObjectName("contentArea")
+        root_layout = QHBoxLayout(container)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        self.navigation_list = QListWidget(container)
+        self.navigation_list = QListWidget()
         self.navigation_list.setObjectName("navigationList")
-        self.navigation_list.setFixedWidth(190)
+        self.navigation_list.setFixedWidth(210)
+        self.navigation_list.setFrameShape(QListWidget.Shape.NoFrame)
+        self.navigation_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.navigation_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.navigation_list.setSpacing(0)
 
         self.page_stack = QStackedWidget(container)
         self.page_stack.setObjectName("pageStack")
 
-        self.dataset_panel = DatasetPanel(
-            self.state,
-            self.worker_runner,
-        )
-        self.overview_panel = OverviewPanel(
-            self.state,
-            self.worker_runner,
-        )
-        self.ex_11_7_panel = Ex117Panel(
-            self.state,
-            self.worker_runner,
-        )
-        self.ex_11_15_panel = Ex1115Panel(
-            self.state,
-            self.worker_runner,
-        )
-        self.ex_11_18_panel = Ex1118Panel(
-            self.state,
-            self.worker_runner,
-        )
-        self.ex_11_22_panel = Ex1122Panel(
-            self.state,
-            self.worker_runner,
-        )
-        self.explorer_panel = ExplorerPanel(
-            self.state,
-            self.worker_runner,
-        )
-        self.export_panel = ExportPanel(
-            self.state,
-            self.worker_runner,
-        )
+        self.dataset_panel = DatasetPanel(self.state, self.worker_runner)
+        self.overview_panel = OverviewPanel(self.state, self.worker_runner)
+        self.ex_11_7_panel = Ex117Panel(self.state, self.worker_runner)
+        self.ex_11_15_panel = Ex1115Panel(self.state, self.worker_runner)
+        self.ex_11_18_panel = Ex1118Panel(self.state, self.worker_runner)
+        self.ex_11_22_panel = Ex1122Panel(self.state, self.worker_runner)
+        self.explorer_panel = ExplorerPanel(self.state, self.worker_runner)
+        self.export_panel = ExportPanel(self.state, self.worker_runner)
         self.about_panel = AboutPanel()
+
         prepared_pages: dict[str, QWidget] = {
             "Dataset": self.dataset_panel,
             "Overview": self.overview_panel,
@@ -133,13 +175,13 @@ class MainWindow(QMainWindow):
             self.page_stack.addWidget(page)
             self.pages[label] = page
 
-        layout.addWidget(self.navigation_list)
-        layout.addWidget(self.page_stack, 1)
+        sidebar = _SidebarContainer(self.navigation_list, container)
+
+        root_layout.addWidget(sidebar)
+        root_layout.addWidget(self.page_stack, 1)
         self.setCentralWidget(container)
 
-        self.navigation_list.currentRowChanged.connect(
-            self._on_navigation_changed
-        )
+        self.navigation_list.currentRowChanged.connect(self._on_navigation_changed)
         self.navigation_list.setCurrentRow(0)
 
     def _build_menu(self) -> None:
