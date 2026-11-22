@@ -26,11 +26,12 @@ Verifikasi terakhir (22 November 2026, dataset BPIC17 asli):
 
 ```text
 py -3.12 -m pytest -q
-106 tests: 103 passed, 3 skipped, 0 failed
+110 tests: 107 passed, 3 skipped, 0 failed
 ```
 
 Yang masih di-skip adalah test import GUI (PySide6 tidak terpasang) dan dua test
-pembanding export Disco yang filenya tidak tersedia. Kendala yang diketahui:
+pembanding export Disco yang filenya tidak tersedia. Empat test demo backend
+berjalan pada log sintetis dan tidak memerlukan dataset. Kendala yang diketahui:
 `scripts/explore_lifecycle.py` (A4) belum mendukung dataset `.xes.gz`, dan
 `run_11_18` milik A5 masih stub.
 
@@ -96,6 +97,16 @@ Eksplorasi lifecycle 11.15 (A4):
 ```powershell
 py -3.12 scripts/explore_lifecycle.py
 ```
+
+Demo progress backend A1-A4 (satu perintah):
+
+```powershell
+py -3.12 scripts/demo_backend.py --dataset "datasets/BPI Challenge 2017.xes.gz"
+```
+
+Script menampilkan overview, 11.7 A-E, 11.15, 11.22, bukti case, dan menulis CSV
+ke `exports/demo/`. Panduan pembagian demo per anggota ada di
+[`docs/demo_progress.md`](docs/demo_progress.md).
 
 Notebook prototipe ada di `notebooks/` dan bukan syarat menjalankan aplikasi.
 

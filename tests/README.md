@@ -42,13 +42,14 @@ fungsi, bukan untuk menggantikan hasil analisis.
 ## Status terakhir (22 November 2026)
 
 ```text
-py -3.12 -m pytest -q               -> 106 collected, 103 passed, 3 skipped
-py -3.12 -m pytest -q -m "not slow" -> 95 passed, 1 skipped, 10 deselected
+py -3.12 -m pytest -q               -> 110 collected, 107 passed, 3 skipped
+py -3.12 -m pytest -q -m "not slow" -> 99 passed, 1 skipped, 10 deselected
 py -3.12 -m pytest -q -m slow       -> 8 passed, 2 skipped
 ```
 
 Skip: satu test import GUI (PySide6 tidak terpasang) dan dua test pembanding
-export Disco A4 (`exports/filter_ex1115.csv` tidak tersedia).
+export Disco A4 (`exports/filter_ex1115.csv` tidak tersedia). Empat test
+`test_demo_backend.py` berjalan pada log sintetis dan tidak memerlukan dataset.
 
 Penyimpangan yang diketahui dan sengaja tidak diubah oleh A2:
 
