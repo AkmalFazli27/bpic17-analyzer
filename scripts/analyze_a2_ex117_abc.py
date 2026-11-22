@@ -3,8 +3,9 @@
 Script ini adalah artefak validasi A2, bukan modul ekspor produksi A3 dan bukan
 pengganti GUI. Alur:
 
-1. Baca XES dengan ``load_xes`` A1 bila sudah tersedia; jika masih stub,
-   fallback ke PM4Py dan normalisasi ke kontrak DataFrame A1.
+1. Baca XES dengan ``load_xes`` A1 untuk file ``.xes``. Dataset BPIC17 yang
+   tersedia berupa ``.xes.gz``; untuk format itu PM4Py dipakai langsung lalu
+   DataFrame dinormalisasi ke kontrak A1. Tidak ada shim durasi.
 2. Periksa atribut wajib/opsional dan ringkasan log.
 3. Jalankan ``filter_contains`` dan ``run_abc``.
 4. Simpan case ID, evidence, ringkasan hasil, dan laporan atribut ke
@@ -29,7 +30,6 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 
 from bpic17 import config  # noqa: E402
-from bpic17.analysis import ex_11_7_abc  # noqa: E402
 from bpic17.analysis.ex_11_7_abc import run_abc  # noqa: E402
 from bpic17.core.durations import mean_cycle_days  # noqa: E402
 from bpic17.core.filters_contains import filter_contains  # noqa: E402
@@ -38,38 +38,11 @@ from bpic17.models import AnalysisResult  # noqa: E402
 
 DEFAULT_DATASETS = [
     REPO / "datasets" / "BPI Challenge 2017.xes.gz",
+    REPO / "data" / "BPI Challenge 2017.xes",
+    REPO / "data" / "BPI Challenge 2017.xes.gz",
     REPO / "data" / "BPIC17.xes",
 ]
 DEFAULT_OUTPUT_DIR = REPO / "exports" / "a2_ex117_abc"
-
-
-def _fallback_mean_cycle_days(
-    df: pd.DataFrame,
-    case_ids: list[str] | None = None,
-) -> float | None:
-    """Implementasi sementara kontrak A1 selama ``mean_cycle_days`` stub.
-
-    Kode produksi tetap memanggil helper A1; fungsi ini hanya dipakai script
-    validasi dan tidak disalin ke modul produksi.
-    """
-    if df.empty:
-        return None
-    if case_ids is None:
-        case_ids = df[config.CASE_ID].dropna().unique().tolist()
-    elif len(case_ids) == 0:
-        return None
-
-    selected = df[df[config.CASE_ID].isin(case_ids)]
-    if selected.empty:
-        return None
-
-    grouped = selected.groupby(config.CASE_ID)[config.TIMESTAMP].agg(
-        ["min", "max"]
-    )
-    durations = (
-        grouped["max"] - grouped["min"]
-    ).dt.total_seconds() / 86400.0
-    return float(durations.mean())
 
 
 def _load_with_pm4py(path: Path) -> pd.DataFrame:
@@ -84,6 +57,35 @@ def _load_with_pm4py(path: Path) -> pd.DataFrame:
     if isinstance(log, pd.DataFrame):
         return log.copy()
     return pm4py.convert_to_dataframe(log)
+
+
+def _load_dataset(
+    path: Path,
+) -> tuple[pd.DataFrame, str, bool]:
+    """Baca dataset dan kembalikan ``(DataFrame, nama_loader, order_added)``.
+
+    DataFrame yang dikembalikan selalu memakai kontrak A1 (kolom wajib,
+    ``_order``, timestamp UTC, urutan per case). ``load_xes`` A1 saat ini hanya
+    menerima file ``.xes``. Dataset BPIC17 di repositori ini berbentuk
+    ``.xes.gz``, sehingga file terkompresi dibaca lewat PM4Py lalu
+    dinormalisasi ke kontrak DataFrame A1.
+    """
+    if path.suffix.lower() == ".xes":
+        try:
+            df, _ = load_xes(str(path))
+        except NotImplementedError as exc:
+            raise SystemExit(
+                "load_xes A1 belum tersedia; dependency A1 belum siap."
+            ) from exc
+        return df, "load_xes A1", False
+
+    raw = _load_with_pm4py(path)
+    df, order_added = _normalize_contract(raw)
+    return (
+        df,
+        "PM4Py + normalisasi kontrak A1 (loader A1 menerima .xes)",
+        order_added,
+    )
 
 
 def _normalize_contract(
@@ -107,6 +109,7 @@ def _normalize_contract(
         work[config.TIMESTAMP],
         utc=True,
         errors="coerce",
+        format="mixed",
     )
     invalid_timestamps = int(work[config.TIMESTAMP].isna().sum())
     if invalid_timestamps:
@@ -122,12 +125,13 @@ def _normalize_contract(
 
 
 def _resolve_duration_helper(df: pd.DataFrame) -> str:
-    """Pakai helper A1 bila sudah ada; pasang fallback validasi bila masih stub."""
+    """Pastikan helper durasi A1 benar-benar tersedia dan dapat dipanggil."""
     try:
         mean_cycle_days(df)
-    except NotImplementedError:
-        ex_11_7_abc.mean_cycle_days = _fallback_mean_cycle_days
-        return "fallback sementara (mean_cycle_days A1 masih stub)"
+    except NotImplementedError as exc:
+        raise SystemExit(
+            "mean_cycle_days A1 belum tersedia; dependency A1 belum siap."
+        ) from exc
     return "mean_cycle_days A1"
 
 
@@ -283,18 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    loader = "load_xes A1"
-    try:
-        df, _ = load_xes(str(dataset))
-    except NotImplementedError:
-        loader = "fallback PM4Py (load_xes A1 masih stub)"
-        print(
-            "Catatan: load_xes A1 belum tersedia; memakai PM4Py langsung.",
-            flush=True,
-        )
-        df = _load_with_pm4py(dataset)
-
-    df, order_added = _normalize_contract(df)
+    df, loader, order_added = _load_dataset(dataset)
     duration_helper = _resolve_duration_helper(df)
 
     accepted_ids = filter_contains(df, config.ACT_O_ACCEPTED)

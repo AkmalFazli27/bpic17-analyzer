@@ -18,13 +18,15 @@ import pandas as pd
 import pytest
 
 from bpic17 import config
-from bpic17.analysis import ex_11_7_abc
 from bpic17.analysis.ex_11_7_abc import run_abc
 from bpic17.core.filters_contains import filter_contains
+from bpic17.core.filters_endpoint import filter_endpoint
 
 REPO = Path(__file__).resolve().parents[1]
 DATASET_CANDIDATES = [
     REPO / "datasets" / "BPI Challenge 2017.xes.gz",
+    REPO / "data" / "BPI Challenge 2017.xes",
+    REPO / "data" / "BPI Challenge 2017.xes.gz",
     REPO / "data" / "BPIC17.xes",
 ]
 
@@ -44,41 +46,17 @@ def _dataset_path() -> Path:
 @pytest.fixture(scope="module")
 def real_log() -> pd.DataFrame:
     """Baca dataset sekali untuk seluruh test modul, dengan kontrak A1."""
-    pm4py = pytest.importorskip("pm4py")
+    pytest.importorskip("pm4py")
 
-    from scripts.analyze_a2_ex117_abc import _normalize_contract
+    from scripts.analyze_a2_ex117_abc import _load_dataset
 
-    log = pm4py.read_xes(str(_dataset_path()))
-    df = (
-        log.copy()
-        if isinstance(log, pd.DataFrame)
-        else pm4py.convert_to_dataframe(log)
-    )
-    normalized, _ = _normalize_contract(df)
-    return normalized
+    df, _loader, _order_added = _load_dataset(_dataset_path())
+    return df
 
 
 @pytest.fixture(scope="module")
-def abc_results(real_log: pd.DataFrame, request) -> list:
-    """Hasilkan A/B/C memakai helper durasi yang benar-benar tersedia.
-
-    Helper A1 dipakai bila sudah diimplementasikan; selama masih stub, test
-    memasang shim validasi yang sama seperti ``scripts/analyze_a2_ex117_abc.py``
-    agar hasil A2 tetap dapat divalidasi tanpa menyalin logika durasi ke modul
-    produksi.
-    """
-    from bpic17.core.durations import mean_cycle_days
-
-    previous = ex_11_7_abc.mean_cycle_days
-    try:
-        mean_cycle_days(real_log.iloc[:1])
-    except NotImplementedError:
-        from scripts.analyze_a2_ex117_abc import _fallback_mean_cycle_days
-
-        ex_11_7_abc.mean_cycle_days = _fallback_mean_cycle_days
-        request.addfinalizer(
-            lambda: setattr(ex_11_7_abc, "mean_cycle_days", previous)
-        )
+def abc_results(real_log: pd.DataFrame) -> list:
+    """Hasilkan A/B/C memakai helper durasi A1 yang sebenarnya."""
     return run_abc(real_log)
 
 
@@ -152,3 +130,29 @@ def test_c_evidence_covers_every_selected_case(real_log, abc_results):
     )
     expected_positions = positions.loc[trigger_events, "_pos"].tolist()
     assert evidence["position"].tolist() == expected_positions
+
+
+def test_run_11_7_integrates_actual_run_de(real_log, abc_results):
+    """Penggabung A2 harus memakai hasil D/E A3 yang sebenarnya."""
+    from bpic17.analysis.ex_11_7 import run_11_7
+
+    combined = run_11_7(real_log)
+
+    assert [result.code for result in combined] == [
+        "11.7-A",
+        "11.7-B",
+        "11.7-C",
+        "11.7-D",
+        "11.7-E",
+    ]
+    assert [result.n_cases for result in combined[:3]] == [
+        result.n_cases for result in abc_results
+    ]
+    assert combined[3].case_ids == filter_contains(
+        real_log, config.ACT_O_REFUSED
+    )
+    assert combined[4].case_ids == filter_endpoint(
+        real_log, config.ACT_O_CANCELLED
+    )
+    assert combined[3].denominator == real_log[config.CASE_ID].nunique()
+    assert combined[4].denominator == real_log[config.CASE_ID].nunique()

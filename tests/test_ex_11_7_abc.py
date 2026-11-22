@@ -10,46 +10,6 @@ from bpic17.core.filters_contains import filter_contains
 from tests.helpers import make_log
 
 
-def _reference_mean_cycle_days(
-    df: pd.DataFrame,
-    case_ids: list[str] | None = None,
-) -> float | None:
-    """Test double untuk helper durasi milik A1.
-
-    Implementasi produksi tetap memakai ``bpic17.core.durations.mean_cycle_days``.
-    Test double ini menjaga unit test A2 tetap dapat berjalan selama helper A1
-    belum tersedia, tanpa menyalin logika durasi ke modul produksi.
-    """
-    if df.empty:
-        return None
-    if case_ids is None:
-        case_ids = df[config.CASE_ID].dropna().unique().tolist()
-    elif len(case_ids) == 0:
-        return None
-
-    selected = df[df[config.CASE_ID].isin(case_ids)]
-    if selected.empty:
-        return None
-
-    grouped = selected.groupby(config.CASE_ID)[config.TIMESTAMP].agg(
-        ["min", "max"]
-    )
-    durations = (
-        grouped["max"] - grouped["min"]
-    ).dt.total_seconds() / 86400.0
-    return float(durations.mean())
-
-
-@pytest.fixture(autouse=True)
-def use_reference_durations(monkeypatch):
-    """Isolasi test A2 dari stub ``mean_cycle_days`` milik A1."""
-    monkeypatch.setattr(
-        ex_11_7_abc,
-        "mean_cycle_days",
-        _reference_mean_cycle_days,
-    )
-
-
 def _two_case_log() -> pd.DataFrame:
     return make_log(
         [
@@ -191,6 +151,52 @@ def test_filter_contains_does_not_modify_input():
 
     pd.testing.assert_frame_equal(df, before)
     assert len(df) == len(before)
+
+
+def test_filter_contains_preserves_first_occurrence_order():
+    df = make_log(
+        [
+            {
+                "case": "C2",
+                "activity": config.ACT_O_ACCEPTED,
+                "timestamp": "2020-01-01 00:00:00",
+            },
+            {
+                "case": "C1",
+                "activity": config.ACT_O_ACCEPTED,
+                "timestamp": "2020-01-02 00:00:00",
+            },
+            {
+                "case": "C2",
+                "activity": config.ACT_O_ACCEPTED,
+                "timestamp": "2020-01-03 00:00:00",
+            },
+        ]
+    )
+    # make_log mengurutkan per case; balik urutan baris agar urutan kemunculan
+    # pertama C2 benar-benar berbeda dari urutan case yang terurut.
+    df = df.iloc[[1, 0, 2]].reset_index(drop=True)
+
+    assert filter_contains(df, config.ACT_O_ACCEPTED) == ["C2", "C1"]
+
+
+def test_filter_contains_requires_exact_activity_name():
+    df = make_log(
+        [
+            {
+                "case": "C1",
+                "activity": "O_Accepted Extra",
+                "timestamp": "2020-01-01 00:00:00",
+            },
+            {
+                "case": "C2",
+                "activity": "O_Accepted",
+                "timestamp": "2020-01-02 00:00:00",
+            },
+        ]
+    )
+
+    assert filter_contains(df, config.ACT_O_ACCEPTED) == ["C2"]
 
 
 # ---------------------------------------------------------------------------
@@ -484,6 +490,92 @@ def test_run_abc_c_notes_explain_case_once_and_full_trace():
     assert "denominator" in notes
 
 
+def test_run_abc_invalid_timestamps_return_none_mean():
+    df = make_log(
+        [
+            {
+                "case": "C1",
+                "activity": config.ACT_O_ACCEPTED,
+                "timestamp": "2020-01-01 00:00:00",
+            },
+            {
+                "case": "C1",
+                "activity": "B",
+                "timestamp": "2020-01-02 00:00:00",
+            },
+        ]
+    )
+    df[config.TIMESTAMP] = pd.NaT
+
+    result_a, result_b, result_c = run_abc(df)
+
+    assert result_a.n_cases == 1
+    assert result_b.n_cases == 1
+    assert result_b.mean_cycle_days is None
+    assert result_c.n_cases == 1
+    assert result_c.mean_cycle_days is None
+    assert any("timestamp valid" in note for note in result_b.notes)
+    assert any("timestamp valid" in note for note in result_c.notes)
+
+
+def test_run_11_7_combines_actual_abc_and_de():
+    from bpic17.analysis.ex_11_7 import run_11_7
+
+    df = make_log(
+        [
+            {
+                "case": "C1",
+                "activity": config.ACT_O_ACCEPTED,
+                "timestamp": "2020-01-01 00:00:00",
+            },
+            {
+                "case": "C1",
+                "activity": config.ACT_O_CANCELLED,
+                "timestamp": "2020-01-02 00:00:00",
+            },
+            {
+                "case": "C2",
+                "activity": config.ACT_O_REFUSED,
+                "timestamp": "2020-01-01 00:00:00",
+            },
+        ]
+    )
+
+    results = run_11_7(df)
+
+    assert [result.code for result in results] == [
+        "11.7-A",
+        "11.7-B",
+        "11.7-C",
+        "11.7-D",
+        "11.7-E",
+    ]
+    assert results[0].n_cases == 2
+    assert results[2].case_ids == ["C1"]
+    assert results[3].case_ids == ["C2"]
+    assert results[4].case_ids == ["C1"]
+
+
+def test_run_11_7_empty_log_returns_five_empty_results():
+    from bpic17.analysis.ex_11_7 import run_11_7
+
+    results = run_11_7(make_log([]))
+
+    assert [result.code for result in results] == [
+        "11.7-A",
+        "11.7-B",
+        "11.7-C",
+        "11.7-D",
+        "11.7-E",
+    ]
+    for result in results:
+        assert result.n_cases == 0
+        assert result.denominator == 0
+        assert result.percentage is None
+        assert result.mean_cycle_days is None
+        assert result.case_ids == []
+
+
 def test_run_11_7_combines_abc_and_de_without_duplicating(monkeypatch):
     from bpic17.analysis import ex_11_7
 
@@ -505,15 +597,3 @@ def test_run_11_7_combines_abc_and_de_without_duplicating(monkeypatch):
 
     assert seen == ["abc", "de"]
     assert len(combined) == 5
-
-
-def test_real_mean_cycle_days_available_when_a1_ready():
-    from bpic17.core.durations import mean_cycle_days as real_mean_cycle_days
-
-    df = _two_case_log()
-    try:
-        value = real_mean_cycle_days(df)
-    except NotImplementedError:
-        pytest.skip("mean_cycle_days milik A1 belum tersedia")
-
-    assert value == pytest.approx(1.5)

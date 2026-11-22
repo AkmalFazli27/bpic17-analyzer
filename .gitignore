@@ -8,14 +8,23 @@ venv/
 
 # Data
 data/*.xes
+data/*.xes.gz
 data/*.csv
+data/*.zip
 datasets/
 exports/*
 !exports/.gitkeep
 
+# Notebook
+notebooks/.ipynb_checkpoints/
+
+# Tool state
+.commandcode/
+
 # Test / coverage
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
 
 # IDE / OS
