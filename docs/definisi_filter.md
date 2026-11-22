@@ -16,7 +16,13 @@ Satu instance proses dengan case ID yang sama.
 
 ## Contains
 
-Case dipilih jika minimal satu event memiliki activity tertentu.
+Case dipilih jika minimal satu event memiliki activity tertentu. Implementasi
+`filter_contains(df, activity)`:
+
+- membersihkan spasi di awal/akhir nama activity pada log dan parameter;
+- mencocokkan nama activity secara tepat (peka huruf besar/kecil);
+- mengembalikan Case ID unik sesuai urutan kemunculan pertama;
+- tidak mengubah DataFrame masukan dan tidak membuang event dari trace.
 
 ## Endpoint
 

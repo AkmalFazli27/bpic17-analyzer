@@ -1,11 +1,27 @@
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from bpic17 import config
 from bpic17.core.durations import mean_cycle_days
 from bpic17.core.filters_contains import filter_contains
 from bpic17.models import AnalysisResult
+
+
+def _mean_or_none(df: pd.DataFrame, case_ids=None) -> float | None:
+    """Bungkus helper durasi A1 dan ubah hasil non-finite menjadi ``None``.
+
+    ``mean_cycle_days`` mengembalikan ``NaN`` bila seluruh timestamp case tidak
+    dapat dibaca. Kontrak ``AnalysisResult`` memakai ``None`` untuk mean yang
+    tidak tersedia, sehingga nilai non-finite tidak boleh bocor ke output.
+    """
+    value = mean_cycle_days(df, case_ids)
+    if value is None:
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
 
 
 def _unique_case_ids(df: pd.DataFrame) -> list[str]:
@@ -103,9 +119,18 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
         details={"unit": "cases"},
     )
 
-    mean_all_days = mean_cycle_days(df) if all_case_ids else None
-    if mean_all_days is not None:
-        mean_all_days = float(mean_all_days)
+    mean_all_days = _mean_or_none(df) if all_case_ids else None
+
+    notes_b = [
+        "Cycle time per case = timestamp event terakhir - timestamp event "
+        "pertama.",
+        "Rata-rata dihitung dalam hari dari seluruh case pada log aktif.",
+    ]
+    if total_cases and mean_all_days is None:
+        notes_b.append(
+            "Mean cycle time tidak tersedia karena tidak ada timestamp valid "
+            "pada case."
+        )
 
     result_b = AnalysisResult(
         code="11.7-B",
@@ -120,27 +145,43 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
         mean_cycle_days=mean_all_days,
         case_ids=list(all_case_ids),
         evidence=None,
-        notes=[
-            "Cycle time per case = timestamp event terakhir - timestamp event "
-            "pertama.",
-            "Rata-rata dihitung dalam hari dari seluruh case pada log aktif.",
-        ],
+        notes=notes_b,
         details={"unit": "days"},
     )
 
     accepted_case_ids = filter_contains(df, config.ACT_O_ACCEPTED)
     accepted_count = len(accepted_case_ids)
     mean_accepted_days = (
-        mean_cycle_days(df, accepted_case_ids) if accepted_case_ids else None
+        _mean_or_none(df, accepted_case_ids) if accepted_case_ids else None
     )
-    if mean_accepted_days is not None:
-        mean_accepted_days = float(mean_accepted_days)
 
     evidence_c = _trigger_evidence(
         df,
         accepted_case_ids,
         config.ACT_O_ACCEPTED,
     )
+
+    notes_c = [
+        (
+            f"Case dengan beberapa event {config.ACT_O_ACCEPTED} tetap "
+            "dihitung satu kali."
+        ),
+        (
+            "Cycle time dihitung dari seluruh event dalam case, bukan "
+            f"hanya event {config.ACT_O_ACCEPTED}."
+        ),
+        "Denominator adalah seluruh case pada log aktif.",
+        (
+            "Evidence memuat semua event "
+            f"{config.ACT_O_ACCEPTED} pada case terpilih dengan "
+            "role='trigger'."
+        ),
+    ]
+    if accepted_count and mean_accepted_days is None:
+        notes_c.append(
+            "Mean cycle time tidak tersedia karena tidak ada timestamp valid "
+            "pada case terpilih."
+        )
 
     result_c = AnalysisResult(
         code="11.7-C",
@@ -158,22 +199,7 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
         mean_cycle_days=mean_accepted_days,
         case_ids=accepted_case_ids,
         evidence=evidence_c,
-        notes=[
-            (
-                f"Case dengan beberapa event {config.ACT_O_ACCEPTED} tetap "
-                "dihitung satu kali."
-            ),
-            (
-                "Cycle time dihitung dari seluruh event dalam case, bukan "
-                f"hanya event {config.ACT_O_ACCEPTED}."
-            ),
-            "Denominator adalah seluruh case pada log aktif.",
-            (
-                "Evidence memuat semua event "
-                f"{config.ACT_O_ACCEPTED} pada case terpilih dengan "
-                "role='trigger'."
-            ),
-        ],
+        notes=notes_c,
         details={
             "unit": "days",
             "trigger_activity": config.ACT_O_ACCEPTED,
