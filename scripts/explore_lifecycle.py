@@ -6,9 +6,7 @@ Script ini mencetak bukti dari data, bukan angka acuan:
 2. aktivitas yang namanya mengandung "assess";
 3. jumlah event per lifecycle untuk ``W_Assess Potential Fraud``;
 4. case dengan minimal dua complete occurrence (aturan 11.15) dan trace
-   contohnya;
-5. perbandingan opsional dengan export event Disco di
-   ``exports/filter_ex1115.csv``.
+   contohnya.
 
 Loader A1 dipakai bila sudah tersedia; selama masih stub, script fallback ke
 PM4Py dan menormalkan DataFrame ke kontrak A1.
@@ -36,7 +34,6 @@ DATASET_CANDIDATES = [
     REPO / "data" / "BPI Challenge 2017.xes",
     REPO / "data" / "BPIC17.xes",
 ]
-DEFAULT_DISCO_EXPORT = REPO / "exports" / "filter_ex1115.csv"
 TARGET_ACTIVITY = config.ACT_W_FRAUD
 MIN_OCCURRENCES = 2
 
@@ -179,6 +176,7 @@ def _print_complete_cases(df: pd.DataFrame, samples: int) -> set[str]:
     passing = counts.loc[counts >= MIN_OCCURRENCES]
 
     print(f"Jumlah case lolos: {len(passing)}")
+    print(f"Total event complete pada case lolos: {int(passing.sum())}")
     print(passing.to_string())
 
     for case_id in passing.index[: max(samples, 0)]:
@@ -187,39 +185,6 @@ def _print_complete_cases(df: pd.DataFrame, samples: int) -> set[str]:
         print(table.to_string(index=False))
 
     return set(passing.index)
-
-
-def _print_disco_comparison(
-    actual_ids: set[str],
-    export_path: Path,
-) -> None:
-    print(f"\n== Perbandingan dengan export Disco: {export_path} ==")
-    if not export_path.exists():
-        print("Export Disco tidak tersedia; perbandingan dilewati.")
-        return
-
-    df = pd.read_csv(export_path, encoding="utf-8-sig")
-    activities = _normalized(df["Activity"])
-    target = df.loc[activities.eq(TARGET_ACTIVITY.strip().casefold())]
-    counts = target.groupby("Case ID").size()
-    expected_ids = set(counts.loc[counts >= MIN_OCCURRENCES].index)
-
-    missing = sorted(expected_ids - actual_ids)
-    extra = sorted(actual_ids - expected_ids)
-
-    print(f"Case di export Disco: {len(expected_ids)}")
-    print(f"Case di aplikasi    : {len(actual_ids)}")
-    print(f"Hanya di Disco      : {missing or 'tidak ada'}")
-    print(f"Hanya di aplikasi   : {extra or 'tidak ada'}")
-    if config.LIFECYCLE in df.columns:
-        print(
-            "Lifecycle di export : "
-            + ", ".join(
-                sorted(
-                    df[config.LIFECYCLE].dropna().astype(str).unique()
-                )
-            )
-        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -232,12 +197,6 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=None,
         help="Path file XES/XES.gz BPIC17.",
-    )
-    parser.add_argument(
-        "--disco-export",
-        type=Path,
-        default=DEFAULT_DISCO_EXPORT,
-        help="Export event Disco untuk perbandingan opsional.",
     )
     parser.add_argument(
         "--samples",
@@ -257,8 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     _print_lifecycle_values(df)
     _print_assess_activities(df)
     _print_target_lifecycle(df)
-    passing_ids = _print_complete_cases(df, args.samples)
-    _print_disco_comparison(passing_ids, args.disco_export)
+    _print_complete_cases(df, args.samples)
     return 0
 
 
