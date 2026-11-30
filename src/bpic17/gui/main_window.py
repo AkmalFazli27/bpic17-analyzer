@@ -22,6 +22,7 @@ from bpic17.gui.panels.ex_11_22_panel import Ex1122Panel
 from bpic17.gui.panels.ex_11_7_panel import Ex117Panel
 from bpic17.gui.panels.explorer_panel import ExplorerPanel
 from bpic17.gui.panels.export_panel import ExportPanel
+from bpic17.gui.panels.filter_panel import FilterPanel
 from bpic17.gui.panels.overview_panel import OverviewPanel
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.workers import WorkerRunner
@@ -35,6 +36,7 @@ PAGE_SPECS: tuple[tuple[str, type[QWidget]], ...] = (
     ("Exercise 11.22", Ex1122Panel),
     ("Explorer", ExplorerPanel),
     ("Export", ExportPanel),
+    ("General Filters", FilterPanel),
     ("About", AboutPanel),
 )
 
@@ -153,6 +155,7 @@ class MainWindow(QMainWindow):
         self.ex_11_22_panel = Ex1122Panel(self.state, self.worker_runner)
         self.explorer_panel = ExplorerPanel(self.state, self.worker_runner)
         self.export_panel = ExportPanel(self.state, self.worker_runner)
+        self.filter_panel = FilterPanel(self.state, self.worker_runner)
         self.about_panel = AboutPanel()
 
         prepared_pages: dict[str, QWidget] = {
@@ -164,6 +167,7 @@ class MainWindow(QMainWindow):
             "Exercise 11.22": self.ex_11_22_panel,
             "Explorer": self.explorer_panel,
             "Export": self.export_panel,
+            "General Filters": self.filter_panel,
             "About": self.about_panel,
         }
 

@@ -21,6 +21,7 @@ PAGE_LABELS = [
     "Exercise 11.22",
     "Explorer",
     "Export",
+    "General Filters",
     "About",
 ]
 

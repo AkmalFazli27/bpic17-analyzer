@@ -95,8 +95,9 @@ class DatasetPanel(QWidget):
 
         # Action bar & Import Trigger Box
         self.import_card = QWidget(self)
+        self.import_card.setObjectName("datasetImportCard")
         self.import_card.setStyleSheet(
-            "QWidget { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; }"
+            "QWidget#datasetImportCard { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; }"
         )
         import_layout = QHBoxLayout(self.import_card)
         import_layout.setContentsMargins(16, 12, 16, 12)
@@ -120,6 +121,13 @@ class DatasetPanel(QWidget):
         self.import_button.setObjectName("importButton")
         self.import_button.setFixedHeight(34)
         self.import_button.setMinimumWidth(140)
+        self.import_button.setStyleSheet(
+            "QPushButton#importButton { background-color: #2563EB; color: #FFFFFF; "
+            "border: none; border-radius: 6px; font-weight: 600; font-size: 9.5pt; padding: 7px 18px; }"
+            "QPushButton#importButton:hover { background-color: #1D4ED8; }"
+            "QPushButton#importButton:pressed { background-color: #1E40AF; }"
+            "QPushButton#importButton:disabled { background-color: #F1F5F9; color: #94A3B8; border: 1px solid #E2E8F0; }"
+        )
         self.import_button.clicked.connect(self.open_file_dialog)
         import_layout.addWidget(self.import_button)
 
@@ -160,8 +168,9 @@ class DatasetPanel(QWidget):
 
         # Empty State Box (visible when no dataset)
         self.empty_state_box = QWidget(self)
+        self.empty_state_box.setObjectName("datasetEmptyStateBox")
         self.empty_state_box.setStyleSheet(
-            "QWidget { background: #F8FAFC; border: 1.5px dashed #CBD5E1; border-radius: 8px; }"
+            "QWidget#datasetEmptyStateBox { background-color: #F8FAFC; border: 1.5px dashed #CBD5E1; border-radius: 8px; }"
         )
         empty_layout = QVBoxLayout(self.empty_state_box)
         empty_layout.setContentsMargins(24, 24, 24, 24)
