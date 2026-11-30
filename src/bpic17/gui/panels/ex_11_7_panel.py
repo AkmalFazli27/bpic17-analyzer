@@ -69,41 +69,49 @@ class Ex117Panel(QWidget):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(10)
 
+        # Header
         title = QLabel("Exercise 11.7: Analisis Filter dan Cycle Time (A-E)", self)
-        title_font = title.font()
-        title_font.setPointSize(title_font.pointSize() + 3)
-        title_font.setBold(True)
-        title.setFont(title_font)
+        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
         layout.addWidget(title)
 
-        description = QLabel(
+        desc = QLabel(
             "Analisis komprehensif 11.7 A-E: total case, rata-rata cycle time, "
             "case dengan O_Accepted, case dengan O_Refused, dan case berakhir O_Cancelled.",
             self,
         )
-        description.setWordWrap(True)
-        layout.addWidget(description)
+        desc.setWordWrap(True)
+        desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
+        layout.addWidget(desc)
 
-        control_layout = QHBoxLayout()
+        # Action bar
+        action_row = QHBoxLayout()
+        action_row.setSpacing(12)
+
         self.run_button = QPushButton("Jalankan Analisis", self)
         self.run_button.setObjectName("run117Button")
+        self.run_button.setFixedHeight(34)
         self.run_button.clicked.connect(self.run_analysis)
-        control_layout.addWidget(self.run_button)
+        action_row.addWidget(self.run_button)
 
         self.status_label = QLabel("Belum ada dataset yang dimuat.", self)
         self.status_label.setObjectName("status117Label")
         self.status_label.setWordWrap(True)
-        control_layout.addWidget(self.status_label, 1)
+        self.status_label.setStyleSheet("font-size: 9.5pt; color: #64748B;")
+        action_row.addWidget(self.status_label, 1)
 
-        layout.addLayout(control_layout)
+        layout.addLayout(action_row)
 
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setObjectName("progress117")
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(False)
+        self.progress_bar.setFixedHeight(5)
         layout.addWidget(self.progress_bar)
 
+        # Tabs fill remaining space
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs117")
         self.result_panels: dict[str, ResultPanel] = {}
@@ -148,34 +156,20 @@ class Ex117Panel(QWidget):
         self.run_button.setEnabled(not running and self.state.has_dataset)
         self.progress_bar.setVisible(running)
 
-    def _on_worker_finished(
-        self,
-        generation: int,
-        target_df: pd.DataFrame,
-        result: Any,
-    ) -> None:
+    def _on_worker_finished(self, generation: int, target_df: pd.DataFrame, result: Any) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
-            # Outdated result from an abandoned run or changed dataset
             return
-
         self._set_running_state(False)
         if not isinstance(result, list):
             self._on_worker_error(generation, target_df, "Format hasil 11.7 bukan list.")
             return
-
         self.status_label.setText("Analisis 11.7 selesai.")
         self.state.set_results(self.EXERCISE_CODE, result)
         self._render_results(result)
 
-    def _on_worker_error(
-        self,
-        generation: int,
-        target_df: pd.DataFrame,
-        error_msg: str,
-    ) -> None:
+    def _on_worker_error(self, generation: int, target_df: pd.DataFrame, error_msg: str) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
             return
-
         self._set_running_state(False)
         self._last_error = error_msg
         first_line = error_msg.strip().splitlines()[-1] if error_msg else "Terjadi kesalahan."
@@ -183,15 +177,12 @@ class Ex117Panel(QWidget):
         self.status_label.setToolTip(error_msg)
 
     def _render_results(self, results: list[AnalysisResult]) -> None:
-        # Match by code, or by position if code doesn't match
         by_code = {r.code: r for r in results}
         for code, panel in self.result_panels.items():
             if code in by_code:
                 panel.set_result(by_code[code])
             else:
                 panel.clear()
-
-        # If codes did not match, fallback to indexing
         if not any(code in by_code for code in self.result_panels) and results:
             for idx, panel in enumerate(self.result_panels.values()):
                 if idx < len(results):
@@ -204,7 +195,6 @@ class Ex117Panel(QWidget):
             panel.clear()
 
     def _on_dataset_changed(self) -> None:
-        # Invalidate any running workers from previous dataset
         self._analysis_generation += 1
         self._analyzing_df = None
         self._last_error = ""

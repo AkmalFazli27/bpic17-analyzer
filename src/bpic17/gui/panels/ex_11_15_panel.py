@@ -60,42 +60,49 @@ class Ex1115Panel(QWidget):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 18, 24, 18)
+        layout.setSpacing(10)
 
+        # Header
         title = QLabel(
             "Exercise 11.15: Minimal Dua Complete W_Assess Potential Fraud",
             self,
         )
-        title_font = title.font()
-        title_font.setPointSize(title_font.pointSize() + 3)
-        title_font.setBold(True)
-        title.setFont(title_font)
+        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
         layout.addWidget(title)
 
-        description = QLabel(
+        desc = QLabel(
             "Mencari case dengan minimal dua kemunculan berstatus complete "
             "pada aktivitas W_Assess Potential Fraud. Durasi dihitung dari trace utuh.",
             self,
         )
-        description.setWordWrap(True)
-        layout.addWidget(description)
+        desc.setWordWrap(True)
+        desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
+        layout.addWidget(desc)
 
-        control_layout = QHBoxLayout()
+        # Action bar
+        action_row = QHBoxLayout()
+        action_row.setSpacing(12)
+
         self.run_button = QPushButton("Jalankan Analisis", self)
         self.run_button.setObjectName("run1115Button")
+        self.run_button.setFixedHeight(34)
         self.run_button.clicked.connect(self.run_analysis)
-        control_layout.addWidget(self.run_button)
+        action_row.addWidget(self.run_button)
 
         self.status_label = QLabel("Belum ada dataset yang dimuat.", self)
         self.status_label.setObjectName("status1115Label")
         self.status_label.setWordWrap(True)
-        control_layout.addWidget(self.status_label, 1)
+        self.status_label.setStyleSheet("font-size: 9.5pt; color: #64748B;")
+        action_row.addWidget(self.status_label, 1)
 
-        layout.addLayout(control_layout)
+        layout.addLayout(action_row)
 
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setObjectName("progress1115")
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setVisible(False)
+        self.progress_bar.setFixedHeight(5)
         layout.addWidget(self.progress_bar)
 
         self.result_panel = ResultPanel(parent=self)
@@ -133,33 +140,20 @@ class Ex1115Panel(QWidget):
         self.run_button.setEnabled(not running and self.state.has_dataset)
         self.progress_bar.setVisible(running)
 
-    def _on_worker_finished(
-        self,
-        generation: int,
-        target_df: pd.DataFrame,
-        result: Any,
-    ) -> None:
+    def _on_worker_finished(self, generation: int, target_df: pd.DataFrame, result: Any) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
             return
-
         self._set_running_state(False)
         if not isinstance(result, AnalysisResult):
             self._on_worker_error(generation, target_df, "Format hasil 11.15 tidak valid.")
             return
-
         self.status_label.setText("Analisis 11.15 selesai.")
         self.state.set_results(self.EXERCISE_CODE, result)
         self.result_panel.set_result(result)
 
-    def _on_worker_error(
-        self,
-        generation: int,
-        target_df: pd.DataFrame,
-        error_msg: str,
-    ) -> None:
+    def _on_worker_error(self, generation: int, target_df: pd.DataFrame, error_msg: str) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
             return
-
         self._set_running_state(False)
         self._last_error = error_msg
         first_line = error_msg.strip().splitlines()[-1] if error_msg else "Terjadi kesalahan."
