@@ -119,7 +119,7 @@ class TestFilterPanelInit:
         runner.pool.waitForDone(500)
 
     def test_add_filter_to_pipeline_list(self, qt_app):
-        """Adding an AttributeFilter via local_engine should populate the pipeline list."""
+        """Adding an AttributeFilter via local_engine should populate the active filters list."""
         state = AppState()
         runner = WorkerRunner()
         panel = FilterPanel(state, runner)
@@ -134,14 +134,14 @@ class TestFilterPanelInit:
         panel._sync_active_filters()
         qt_app.processEvents()
 
-        assert panel.pipeline_list.count() == 1
-        item_text = panel.pipeline_list.item(0).text()
+        assert panel.active_filters_list.count() == 1
+        item_text = panel.active_filters_list.item(0).text()
         assert "O_Accepted" in item_text
         panel.close()
         runner.pool.waitForDone(500)
 
     def test_clear_pipeline_list(self, qt_app):
-        """Clearing local_engine and syncing must empty the pipeline list."""
+        """Clearing local_engine and syncing must empty the active filters list."""
         state = AppState()
         runner = WorkerRunner()
         panel = FilterPanel(state, runner)
@@ -154,12 +154,12 @@ class TestFilterPanelInit:
         panel.local_engine.add_filter(AttributeFilter(config.ACTIVITY, "equals", "Y"))
         panel._sync_active_filters()
         qt_app.processEvents()
-        assert panel.pipeline_list.count() == 2
+        assert panel.active_filters_list.count() == 2
 
         panel.local_engine.clear_filters()
         panel._sync_active_filters()
         qt_app.processEvents()
-        assert panel.pipeline_list.count() == 0
+        assert panel.active_filters_list.count() == 0
         panel.close()
         runner.pool.waitForDone(500)
 
