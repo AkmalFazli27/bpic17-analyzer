@@ -1,201 +1,744 @@
-"""Light Modern Analytics design system for BPIC17 Analyzer.
+"""Design system for the Process Miner desktop application.
 
-Provides palette constants, a full QSS stylesheet string, and a helper
-to apply the stylesheet to a QApplication instance.
+Everything visual lives here: brand constants, colour/typography/spacing
+tokens and one global QSS stylesheet. Panels must not hard-code colours or
+sizes; they only set ``objectName`` or the ``variant``/``role`` properties
+consumed by the selectors below.
 """
 from __future__ import annotations
 
 from PySide6.QtWidgets import QApplication
 
 # ---------------------------------------------------------------------------
-# Palette
+# Brand
 # ---------------------------------------------------------------------------
-PALETTE: dict[str, str] = {
+APP_NAME = "Process Miner"
+APP_TAGLINE = "Event log analyzer"
+APP_DESCRIPTION = (
+    "Aplikasi process mining untuk menganalisis event log XES: ringkasan "
+    "proses, filter, eksplorasi case, ekspor, dan studi kasus."
+)
+
+# ---------------------------------------------------------------------------
+# Design tokens
+# ---------------------------------------------------------------------------
+COLORS: dict[str, str] = {
+    # Brand / actions
     "primary": "#2563EB",
     "primary_hover": "#1D4ED8",
     "primary_press": "#1E40AF",
+    "primary_soft": "#DBEAFE",
+    # Surfaces
+    "background": "#F5F7FB",
+    "surface": "#FFFFFF",
+    "surface_alt": "#F8FAFC",
+    "border": "#E2E8F0",
+    "border_strong": "#CBD5E1",
+    # Text (WCAG AA on white/background)
+    "text": "#172033",
+    "text_muted": "#475569",
+    "text_subtle": "#526075",
+    "text_on_primary": "#FFFFFF",
+    # Semantic
+    "success": "#15803D",
+    "success_bg": "#DCFCE7",
+    "warning": "#B45309",
+    "warning_bg": "#FEF3C7",
+    "danger": "#B91C1C",
+    "danger_hover": "#991B1B",
+    "danger_bg": "#FEE2E2",
+    "info": "#1D4ED8",
+    "info_bg": "#DBEAFE",
+    # Sidebar
     "sidebar": "#172554",
     "sidebar_hover": "#1E3A8A",
-    "sidebar_active": "#2563EB",
-    "sidebar_active_border": "#60A5FA",
-    "bg": "#F5F7FB",
-    "surface": "#FFFFFF",
-    "text": "#172033",
-    "text_secondary": "#64748B",
-    "text_muted": "#94A3B8",
-    "border": "#E2E8F0",
-    "success": "#16A34A",
-    "warning": "#D97706",
-    "error": "#DC2626",
+    "sidebar_active": "#1D4ED8",
+    "sidebar_accent": "#60A5FA",
+    "sidebar_text": "#E2E8F0",
+    "sidebar_text_muted": "#93C5FD",
+    "sidebar_divider": "#1E3A8A",
+    # Controls / tables
     "disabled_bg": "#F1F5F9",
     "disabled_text": "#94A3B8",
     "selection": "#DBEAFE",
     "selection_text": "#1E3A8A",
     "alt_row": "#F8FAFC",
     "header_bg": "#F1F5F9",
-    "tab_active": "#2563EB",
-    "tab_active_text": "#FFFFFF",
-    "tab_inactive": "#F1F5F9",
-    "tab_inactive_text": "#64748B",
-    "progress_chunk": "#2563EB",
-    "progress_bg": "#E2E8F0",
     "scrollbar_handle": "#CBD5E1",
     "scrollbar_handle_hover": "#94A3B8",
     "scrollbar_bg": "#F1F5F9",
-    "groupbox_title": "#172033",
+    "focus": "#2563EB",
 }
 
+DARK_COLORS: dict[str, str] = {
+    "primary": "#3B82F6",
+    "primary_hover": "#60A5FA",
+    "primary_press": "#2563EB",
+    "primary_soft": "#1E3A8A",
+    "background": "#0B1220",
+    "surface": "#111827",
+    "surface_alt": "#0F172A",
+    "border": "#243044",
+    "border_strong": "#334155",
+    "text": "#E5E7EB",
+    "text_muted": "#A8B3C4",
+    "text_subtle": "#94A3B8",
+    "text_on_primary": "#FFFFFF",
+    "success": "#4ADE80",
+    "success_bg": "#052E16",
+    "warning": "#FBBF24",
+    "warning_bg": "#451A03",
+    "danger": "#F87171",
+    "danger_hover": "#EF4444",
+    "danger_bg": "#450A0A",
+    "info": "#60A5FA",
+    "info_bg": "#172554",
+    "sidebar": "#0F172A",
+    "sidebar_hover": "#1E293B",
+    "sidebar_active": "#1D4ED8",
+    "sidebar_accent": "#60A5FA",
+    "sidebar_text": "#CBD5E1",
+    "sidebar_text_muted": "#94A3B8",
+    "sidebar_divider": "#1E293B",
+    "disabled_bg": "#1E293B",
+    "disabled_text": "#64748B",
+    "selection": "#1E3A8A",
+    "selection_text": "#DBEAFE",
+    "alt_row": "#0F172A",
+    "header_bg": "#1E293B",
+    "scrollbar_handle": "#334155",
+    "scrollbar_handle_hover": "#475569",
+    "scrollbar_bg": "transparent",
+    "focus": "#60A5FA",
+}
+
+THEMES: dict[str, dict[str, str]] = {"light": COLORS, "dark": DARK_COLORS}
+_active_theme = "light"
+
+
+# Backwards-compatible aliases for older modules.
+PALETTE: dict[str, str] = {
+    **COLORS,
+    "bg": COLORS["background"],
+    "text_secondary": COLORS["text_subtle"],
+    "text_muted": COLORS["text_subtle"],
+    "error": COLORS["danger"],
+    "progress_chunk": COLORS["primary"],
+    "progress_bg": COLORS["border"],
+    "tab_active": COLORS["primary"],
+    "tab_active_text": COLORS["text_on_primary"],
+    "tab_inactive": COLORS["header_bg"],
+    "tab_inactive_text": COLORS["text_subtle"],
+    "groupbox_title": COLORS["primary"],
+}
 P = PALETTE
 
+SPACING: dict[str, int] = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24}
 
-def get_stylesheet() -> str:
-    """Return the full QSS stylesheet string for the application."""
+RADIUS: dict[str, int] = {"sm": 4, "md": 6, "lg": 10}
+
+FONTS: dict[str, int] = {
+    "page_title": 16,
+    "section_title": 11,
+    "subtitle": 9,
+    "body": 9,
+    "caption": 8,
+}
+
+FONT_FAMILY = '"Segoe UI", "Segoe UI Variable", "Arial", sans-serif'
+
+
+def theme_tokens(theme: str | None = None) -> dict[str, str]:
+    """Return the colour tokens for ``theme`` (or the active theme)."""
+    name = theme or _active_theme
+    return THEMES.get(name, COLORS)
+
+
+def current_theme() -> str:
+    return _active_theme
+
+
+def is_dark(theme: str | None = None) -> bool:
+    return (theme or _active_theme) == "dark"
+
+
+def get_stylesheet(theme: str | None = None) -> str:
+    """Return the single global QSS stylesheet built from the tokens."""
+    c = theme_tokens(theme)
     return f"""
 /* ============================================================
    BASE
    ============================================================ */
 QMainWindow, QWidget {{
-    background-color: {P["bg"]};
-    color: {P["text"]};
-    font-family: "Segoe UI", -apple-system, "Arial", sans-serif;
-    font-size: 10pt;
+    background-color: {c["background"]};
+    color: {c["text"]};
+    font-family: {FONT_FAMILY};
+    font-size: {FONTS["body"]}pt;
 }}
 
 QMainWindow::separator {{
-    background: {P["border"]};
+    background: {c["border"]};
     width: 1px;
     height: 1px;
 }}
 
-/* ============================================================
-   CENTRAL WIDGET / CONTENT AREA
-   ============================================================ */
 QWidget#contentArea {{
-    background-color: {P["bg"]};
+    background-color: {c["background"]};
+}}
+
+QDialog {{
+    background-color: {c["surface"]};
 }}
 
 /* ============================================================
-   SIDEBAR (navigationList)
+   TYPOGRAPHY HELPERS
    ============================================================ */
-QListWidget#navigationList {{
-    background-color: {P["sidebar"]};
-    border: none;
-    color: #CBD5E1;
-    font-size: 10pt;
+QLabel {{
+    color: {c["text"]};
+    background: transparent;
+}}
+
+QLabel#pageTitle {{
+    font-size: {FONTS["page_title"]}pt;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#pageSubtitle {{
+    font-size: {FONTS["subtitle"]}pt;
+    color: {c["text_subtle"]};
+}}
+
+QLabel#sectionTitle {{
+    font-size: {FONTS["section_title"]}pt;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#sectionSubtitle {{
+    font-size: {FONTS["caption"]}pt;
+    color: {c["text_subtle"]};
+}}
+
+QLabel#mutedText {{
+    color: {c["text_subtle"]};
+    font-size: {FONTS["body"]}pt;
+}}
+
+QLabel#captionText {{
+    color: {c["text_subtle"]};
+    font-size: {FONTS["caption"]}pt;
+}}
+
+QLabel#valueText {{
+    color: {c["text"]};
+    font-weight: 600;
+}}
+
+QLabel[role="success"] {{ color: {c["success"]}; font-weight: 600; }}
+QLabel[role="warning"] {{ color: {c["warning"]}; font-weight: 600; }}
+QLabel[role="danger"]  {{ color: {c["danger"]}; font-weight: 600; }}
+QLabel[role="info"]    {{ color: {c["info"]}; font-weight: 600; }}
+QLabel[role="muted"]   {{ color: {c["text_subtle"]}; }}
+
+QLabel#resultTitle {{
+    font-size: 12pt;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#resultRule {{
+    font-size: {FONTS["body"]}pt;
+    color: {c["text_subtle"]};
+    font-style: italic;
+}}
+
+QLabel#evidenceCount {{
+    font-size: {FONTS["caption"]}pt;
+    color: {c["text_subtle"]};
+}}
+
+QLabel#resultEmptyHint {{
+    font-size: {FONTS["body"]}pt;
+    color: {c["text_subtle"]};
+    padding: 20px;
+    background-color: {c["surface_alt"]};
+    border: 1px dashed {c["border_strong"]};
+    border-radius: {RADIUS["md"]}px;
+}}
+
+QLabel#caseCountLabel, QLabel#timelineCount {{
+    color: {c["text_subtle"]};
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 600;
+    padding: 0 4px;
+}}
+
+QLabel#timelineCaseInfo {{
+    color: {c["text"]};
+    font-size: {FONTS["body"]}pt;
+    font-weight: 600;
+}}
+
+/* ============================================================
+   SIDEBAR
+   ============================================================ */
+QWidget#sidebar {{
+    background-color: {c["sidebar"]};
+}}
+
+QWidget#sidebarHeader {{
+    background-color: {c["sidebar"]};
+}}
+
+QLabel#sidebarAppName {{
+    color: #FFFFFF;
+    font-size: 13pt;
+    font-weight: 700;
+}}
+
+QLabel#sidebarAppTagline {{
+    color: {c["sidebar_text_muted"]};
+    font-size: {FONTS["caption"]}pt;
     font-weight: 500;
-    padding: 6px 0px;
+}}
+
+QLabel#sidebarGroupLabel {{
+    color: {c["sidebar_text_muted"]};
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 1px;
+}}
+
+QWidget#sidebarDivider {{
+    background: {c["sidebar_divider"]};
+}}
+
+QListWidget#navigationList {{
+    background-color: {c["sidebar"]};
+    border: none;
+    color: {c["sidebar_text"]};
+    font-size: {FONTS["body"]}pt;
+    font-weight: 500;
+    padding: 4px 0px;
     outline: none;
 }}
 
 QListWidget#navigationList::item {{
-    padding: 10px 18px 10px 18px;
+    padding: 8px 14px 8px 18px;
     border-left: 4px solid transparent;
-    color: #CBD5E1;
+    color: {c["sidebar_text"]};
     margin: 1px 0px;
 }}
 
 QListWidget#navigationList::item:hover {{
-    background-color: {P["sidebar_hover"]};
+    background-color: {c["sidebar_hover"]};
     color: #FFFFFF;
-    border-left: 4px solid #3B82F6;
+    border-left: 4px solid {c["sidebar_accent"]};
 }}
 
 QListWidget#navigationList::item:selected,
 QListWidget#navigationList::item:selected:!active {{
-    background-color: {P["sidebar_active"]};
+    background-color: {c["sidebar_active"]};
     color: #FFFFFF;
-    border-left: 4px solid {P["sidebar_active_border"]};
-    font-weight: 600;
+    border-left: 4px solid {c["sidebar_accent"]};
+    font-weight: 700;
 }}
 
 QListWidget#navigationList::item:selected:hover {{
-    background-color: {P["primary_hover"]};
+    background-color: {c["primary_hover"]};
 }}
 
-/* ============================================================
-   STATUS BAR
-   ============================================================ */
-QStatusBar {{
-    background-color: {P["surface"]};
-    border-top: 1px solid {P["border"]};
-    color: {P["text_secondary"]};
-    font-size: 9pt;
-    padding: 2px 10px;
-}}
-
-QStatusBar QLabel {{
-    padding: 2px 8px;
-    color: {P["text_secondary"]};
+QListWidget#navigationList::item:disabled {{
+    color: {c["sidebar_text_muted"]};
     background: transparent;
+    border-left: 4px solid transparent;
 }}
 
 /* ============================================================
    MENU BAR
    ============================================================ */
 QMenuBar {{
-    background-color: {P["surface"]};
-    border-bottom: 1px solid {P["border"]};
-    color: {P["text"]};
-    padding: 2px 6px;
+    background-color: {c["surface"]};
+    border-bottom: 1px solid {c["border"]};
+    color: {c["text"]};
+    padding: 2px 8px;
 }}
 
 QMenuBar::item {{
-    padding: 4px 10px;
+    padding: 5px 10px;
     border-radius: 4px;
+    background: transparent;
 }}
 
 QMenuBar::item:selected {{
-    background-color: {P["selection"]};
-    color: {P["primary"]};
+    background-color: {c["selection"]};
+    color: {c["primary"]};
 }}
 
 QMenu {{
-    background-color: {P["surface"]};
-    border: 1px solid {P["border"]};
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
     border-radius: 8px;
     padding: 4px;
-    color: {P["text"]};
+    color: {c["text"]};
 }}
 
 QMenu::item {{
-    padding: 6px 24px 6px 12px;
+    padding: 6px 28px 6px 12px;
     border-radius: 4px;
 }}
 
 QMenu::item:selected {{
-    background-color: {P["selection"]};
-    color: {P["primary"]};
+    background-color: {c["selection"]};
+    color: {c["selection_text"]};
+}}
+
+QMenu::item:disabled {{
+    color: {c["disabled_text"]};
 }}
 
 QMenu::separator {{
     height: 1px;
-    background: {P["border"]};
+    background: {c["border"]};
     margin: 4px 8px;
 }}
 
 /* ============================================================
-   SCROLL AREAS
+   STATUS BAR
    ============================================================ */
-QScrollArea {{
-    border: none;
-    background-color: {P["bg"]};
+QStatusBar {{
+    background-color: {c["surface"]};
+    border-top: 1px solid {c["border"]};
+    color: {c["text_subtle"]};
+    font-size: {FONTS["caption"]}pt;
+    padding: 2px 10px;
+    min-height: 26px;
 }}
 
-QScrollArea > QWidget > QWidget {{
-    background-color: {P["bg"]};
+QStatusBar::item {{
+    border: none;
+}}
+
+QStatusBar QLabel {{
+    padding: 2px 8px;
+    color: {c["text_subtle"]};
+    background: transparent;
+}}
+
+QPushButton#filterBadge {{
+    background-color: {c["surface_alt"]};
+    color: {c["text_subtle"]};
+    border: 1px solid {c["border"]};
+    border-radius: 9px;
+    padding: 1px 10px;
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 600;
+    min-height: 18px;
+}}
+
+QPushButton#filterBadge[active="true"] {{
+    background-color: {c["info_bg"]};
+    color: {c["info"]};
+    border: 1px solid {c["primary"]};
+}}
+
+QPushButton#filterBadge:hover {{
+    border: 1px solid {c["primary"]};
 }}
 
 /* ============================================================
-   GROUP BOX
+   TOP BAR / FILTER DRAWER
+   ============================================================ */
+QWidget#topBar {{
+    background-color: {c["surface"]};
+    border-bottom: 1px solid {c["border"]};
+}}
+
+QWidget#datasetChip {{
+    background-color: {c["surface_alt"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["lg"]}px;
+}}
+
+QWidget#datasetChip:hover {{
+    border: 1px solid {c["primary"]};
+}}
+
+QLabel#datasetChipName {{
+    color: {c["text"]};
+    font-size: {FONTS["body"]}pt;
+    font-weight: 700;
+}}
+
+QLabel#datasetChipCounts {{
+    color: {c["text_subtle"]};
+    font-size: {FONTS["caption"]}pt;
+}}
+
+QPushButton#topFilterButton {{
+    background-color: {c["surface"]};
+    color: {c["text"]};
+    border: 1px solid {c["border_strong"]};
+    border-radius: {RADIUS["lg"]}px;
+    padding: 6px 14px;
+    font-weight: 700;
+    min-height: 22px;
+}}
+
+QPushButton#topFilterButton[hasBadge="true"] {{
+    padding: 6px 38px 6px 14px;
+}}
+
+QPushButton#topFilterButton:hover {{
+    background-color: {c["selection"]};
+    border-color: {c["primary"]};
+    color: {c["selection_text"]};
+}}
+
+QLabel#filterCountBadge {{
+    background-color: {c["primary"]};
+    color: {c["text_on_primary"]};
+    border-radius: 9px;
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 700;
+    min-width: 18px;
+    min-height: 18px;
+    max-height: 18px;
+}}
+
+QPushButton#themeToggle {{
+    background-color: {c["surface_alt"]};
+    color: {c["text_muted"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
+    padding: 6px 10px;
+    min-width: 34px;
+    min-height: 22px;
+    font-weight: 600;
+}}
+
+QPushButton#themeToggle:hover {{
+    background-color: {c["selection"]};
+    color: {c["selection_text"]};
+    border-color: {c["primary"]};
+}}
+
+QWidget#filterDrawer {{
+    background-color: {c["surface"]};
+    border-left: 1px solid {c["border_strong"]};
+}}
+
+QLabel#drawerTitle {{
+    color: {c["text"]};
+    font-size: 14pt;
+    font-weight: 700;
+}}
+
+QLabel#drawerSubtitle {{
+    color: {c["text_subtle"]};
+    font-size: {FONTS["body"]}pt;
+}}
+
+QPushButton#drawerClose {{
+    background: transparent;
+    border: 1px solid transparent;
+    color: {c["text_subtle"]};
+    border-radius: {RADIUS["md"]}px;
+    font-size: 14pt;
+    font-weight: 700;
+    padding: 0px 8px;
+    min-width: 24px;
+    max-width: 32px;
+    min-height: 26px;
+}}
+
+QPushButton#drawerClose:hover {{
+    background-color: {c["danger_bg"]};
+    color: {c["danger"]};
+    border-color: {c["danger"]};
+}}
+
+QListWidget#drawerFilterList {{
+    background-color: {c["surface_alt"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
+    padding: 4px;
+}}
+
+/* ============================================================
+   CARDS / SECTIONS
+   ============================================================ */
+QWidget#sectionCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["lg"]}px;
+}}
+
+QWidget#sectionCardBody {{
+    background-color: transparent;
+}}
+
+QWidget#statCard {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["lg"]}px;
+}}
+
+QWidget#statCard[accent="true"] {{
+    border: 1px solid {c["primary"]};
+    background-color: {c["info_bg"]};
+}}
+
+QLabel#statIcon {{
+    font-size: 15pt;
+    color: {c["primary"]};
+}}
+
+QLabel#statLabel {{
+    font-size: 8pt;
+    color: {c["text_subtle"]};
+    font-weight: 600;
+}}
+
+QLabel#statValue, QLabel[statValue="true"] {{
+    font-size: 26px;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#statValue[compact="true"], QLabel[statValue="true"][compact="true"] {{
+    font-size: 16px;
+    font-weight: 700;
+}}
+
+QLabel#overviewStartValue, QLabel#overviewEndValue {{
+    font-size: 26px;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#statSub {{
+    font-size: {FONTS["caption"]}pt;
+    color: {c["text_subtle"]};
+}}
+
+QWidget#emptyState {{
+    background-color: {c["surface_alt"]};
+    border: 1.5px dashed {c["border_strong"]};
+    border-radius: {RADIUS["lg"]}px;
+}}
+
+QLabel#emptyStateIcon {{
+    font-size: 24pt;
+    color: {c["primary"]};
+}}
+
+QLabel#emptyStateTitle {{
+    font-size: 11pt;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QLabel#emptyStateDesc {{
+    font-size: {FONTS["body"]}pt;
+    color: {c["text_subtle"]};
+}}
+
+QWidget#infoBanner {{
+    border-radius: {RADIUS["md"]}px;
+    border: 1px solid {c["border"]};
+    background-color: {c["surface_alt"]};
+}}
+
+QWidget#infoBanner[level="info"] {{
+    background-color: {c["info_bg"]};
+    border: 1px solid {c["primary"]};
+}}
+
+QWidget#infoBanner[level="success"] {{
+    background-color: {c["success_bg"]};
+    border: 1px solid {c["success"]};
+}}
+
+QWidget#infoBanner[level="warning"] {{
+    background-color: {c["warning_bg"]};
+    border: 1px solid {c["warning"]};
+}}
+
+QWidget#infoBanner[level="danger"] {{
+    background-color: {c["danger_bg"]};
+    border: 1px solid {c["danger"]};
+}}
+
+QLabel#bannerIcon {{
+    font-size: 11pt;
+    font-weight: 700;
+}}
+
+QLabel#bannerMessage {{
+    font-size: {FONTS["body"]}pt;
+    color: {c["text"]};
+}}
+
+QLabel#bannerTitle {{
+    font-size: {FONTS["body"]}pt;
+    font-weight: 700;
+    color: {c["text"]};
+}}
+
+QToolButton#bannerToggle {{
+    background: transparent;
+    border: none;
+    color: {c["info"]};
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 600;
+    padding: 2px 4px;
+}}
+
+QToolButton#bannerToggle:hover {{
+    text-decoration: underline;
+}}
+
+QLabel#membershipBadge {{
+    padding: 3px 10px;
+    border-radius: {RADIUS["sm"]}px;
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 700;
+    border: 1px solid {c["border"]};
+    background-color: {c["surface_alt"]};
+    color: {c["text_subtle"]};
+}}
+
+QLabel#membershipBadge[state="pass"] {{
+    background-color: {c["success_bg"]};
+    color: {c["success"]};
+    border: 1px solid {c["success"]};
+}}
+
+QLabel#membershipBadge[state="fail"] {{
+    background-color: {c["danger_bg"]};
+    color: {c["danger"]};
+    border: 1px solid {c["danger"]};
+}}
+
+QLabel#membershipBadge[state="pending"] {{
+    background-color: {c["surface_alt"]};
+    color: {c["text_subtle"]};
+    border: 1px solid {c["border"]};
+}}
+
+/* ============================================================
+   GROUP BOX (kept for widget compatibility)
    ============================================================ */
 QGroupBox {{
-    background-color: {P["surface"]};
-    border: 1px solid {P["border"]};
-    border-radius: 8px;
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["lg"]}px;
     margin-top: 12px;
     padding: 12px 14px 12px 14px;
     font-weight: 600;
-    color: {P["text"]};
+    color: {c["text"]};
 }}
 
 QGroupBox::title {{
@@ -204,53 +747,131 @@ QGroupBox::title {{
     left: 12px;
     top: 0px;
     padding: 0 6px;
-    color: {P["primary"]};
-    font-size: 9.5pt;
-    font-weight: 600;
-    background-color: {P["surface"]};
-}}
-
-/* ============================================================
-   LABELS
-   ============================================================ */
-QLabel {{
-    color: {P["text"]};
-    background: transparent;
+    color: {c["primary"]};
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 700;
+    background-color: {c["surface"]};
 }}
 
 /* ============================================================
    BUTTONS
    ============================================================ */
 QPushButton {{
-    background-color: {P["primary"]};
-    color: #FFFFFF;
-    border: none;
-    border-radius: 6px;
-    padding: 7px 18px;
-    font-size: 9.5pt;
+    background-color: {c["surface"]};
+    color: {c["text"]};
+    border: 1px solid {c["border_strong"]};
+    border-radius: {RADIUS["md"]}px;
+    padding: 7px 16px;
+    font-size: {FONTS["body"]}pt;
     font-weight: 600;
     min-height: 20px;
 }}
 
 QPushButton:hover {{
-    background-color: {P["primary_hover"]};
+    background-color: {c["surface_alt"]};
+    border: 1px solid {c["primary"]};
+    color: {c["primary"]};
 }}
 
 QPushButton:pressed {{
-    background-color: {P["primary_press"]};
+    background-color: {c["selection"]};
+    border: 1px solid {c["primary_press"]};
+}}
+
+QPushButton:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 QPushButton:disabled {{
-    background-color: {P["disabled_bg"]};
-    color: {P["disabled_text"]};
-    border: 1px solid {P["border"]};
+    background-color: {c["disabled_bg"]};
+    color: {c["disabled_text"]};
+    border: 1px solid {c["border"]};
+}}
+
+QPushButton[variant="primary"] {{
+    background-color: {c["primary"]};
+    color: {c["text_on_primary"]};
+    border: 1px solid {c["primary"]};
+}}
+
+QPushButton[variant="primary"]:hover {{
+    background-color: {c["primary_hover"]};
+    border: 1px solid {c["primary_hover"]};
+    color: {c["text_on_primary"]};
+}}
+
+QPushButton[variant="primary"]:pressed {{
+    background-color: {c["primary_press"]};
+    border: 1px solid {c["primary_press"]};
+}}
+
+QPushButton[variant="primary"]:focus {{
+    border: 2px solid {c["primary_press"]};
+}}
+
+QPushButton[variant="primary"]:disabled {{
+    background-color: {c["disabled_bg"]};
+    color: {c["disabled_text"]};
+    border: 1px solid {c["border"]};
+}}
+
+QPushButton[variant="danger"] {{
+    background-color: {c["surface"]};
+    color: {c["danger"]};
+    border: 1px solid {c["danger"]};
+}}
+
+QPushButton[variant="danger"]:hover {{
+    background-color: {c["danger_bg"]};
+    border: 1px solid {c["danger"]};
+    color: {c["danger_hover"]};
+}}
+
+QPushButton[variant="danger"]:pressed {{
+    background-color: {c["danger"]};
+    color: {c["text_on_primary"]};
+}}
+
+QPushButton[variant="danger"]:focus {{
+    border: 2px solid {c["danger"]};
+}}
+
+QPushButton[variant="ghost"] {{
+    background: transparent;
+    border: 1px solid transparent;
+    color: {c["primary"]};
+    padding: 4px 8px;
+}}
+
+QPushButton[variant="ghost"]:hover {{
+    background-color: {c["selection"]};
+    border: 1px solid transparent;
+    color: {c["selection_text"]};
+}}
+
+QPushButton[variant="ghost"]:focus {{
+    border: 2px solid {c["primary"]};
+}}
+
+QPushButton#removeFilterButton {{
+    background-color: transparent;
+    color: {c["danger"]};
+    border: 1px solid transparent;
+    padding: 2px 8px;
+    font-size: {FONTS["caption"]}pt;
+    font-weight: 600;
+}}
+
+QPushButton#removeFilterButton:hover {{
+    background-color: {c["danger_bg"]};
+    border: 1px solid {c["danger"]};
 }}
 
 /* ============================================================
    PROGRESS BAR
    ============================================================ */
 QProgressBar {{
-    background-color: {P["progress_bg"]};
+    background-color: {c["border"]};
     border: none;
     border-radius: 3px;
     height: 6px;
@@ -259,102 +880,109 @@ QProgressBar {{
 }}
 
 QProgressBar::chunk {{
-    background-color: {P["progress_chunk"]};
+    background-color: {c["primary"]};
     border-radius: 3px;
 }}
 
 /* ============================================================
-   LINE EDIT / SEARCH
+   INPUTS
    ============================================================ */
-QLineEdit {{
-    background-color: {P["surface"]};
-    border: 1px solid {P["border"]};
-    border-radius: 6px;
-    padding: 6px 12px;
-    color: {P["text"]};
-    font-size: 9.5pt;
-    selection-background-color: {P["selection"]};
-    selection-color: {P["selection_text"]};
+QLineEdit, QDateTimeEdit, QSpinBox, QDoubleSpinBox {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border_strong"]};
+    border-radius: {RADIUS["md"]}px;
+    padding: 6px 10px;
+    color: {c["text"]};
+    font-size: {FONTS["body"]}pt;
+    selection-background-color: {c["selection"]};
+    selection-color: {c["selection_text"]};
 }}
 
-QLineEdit:focus {{
-    border: 1.5px solid {P["primary"]};
+QLineEdit:focus, QDateTimeEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
-QLineEdit:disabled {{
-    background-color: {P["disabled_bg"]};
-    color: {P["disabled_text"]};
+QLineEdit:disabled, QDateTimeEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
+    background-color: {c["disabled_bg"]};
+    color: {c["disabled_text"]};
 }}
 
-/* ============================================================
-   COMBO BOX
-   ============================================================ */
 QComboBox {{
-    background-color: {P["surface"]};
-    border: 1px solid {P["border"]};
-    border-radius: 6px;
-    padding: 6px 12px;
-    color: {P["text"]};
-    font-size: 9.5pt;
-    min-width: 160px;
+    background-color: {c["surface"]};
+    border: 1px solid {c["border_strong"]};
+    border-radius: {RADIUS["md"]}px;
+    padding: 6px 10px;
+    color: {c["text"]};
+    font-size: {FONTS["body"]}pt;
+    min-width: 140px;
 }}
 
 QComboBox:hover {{
-    border: 1.5px solid {P["primary"]};
+    border: 1px solid {c["primary"]};
+}}
+
+QComboBox:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 QComboBox:disabled {{
-    background-color: {P["disabled_bg"]};
-    color: {P["disabled_text"]};
+    background-color: {c["disabled_bg"]};
+    color: {c["disabled_text"]};
 }}
 
 QComboBox::drop-down {{
     border: none;
-    width: 24px;
+    width: 22px;
 }}
 
 QComboBox QAbstractItemView {{
-    background-color: {P["surface"]};
-    border: 1px solid {P["border"]};
-    border-radius: 6px;
-    selection-background-color: {P["selection"]};
-    selection-color: {P["selection_text"]};
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
+    selection-background-color: {c["selection"]};
+    selection-color: {c["selection_text"]};
     padding: 4px;
+    outline: none;
 }}
 
-/* ============================================================
-   CHECK BOX
-   ============================================================ */
 QCheckBox {{
     spacing: 8px;
-    color: {P["text"]};
-    font-size: 9.5pt;
+    color: {c["text"]};
+    font-size: {FONTS["body"]}pt;
 }}
 
 QCheckBox::indicator {{
     width: 16px;
     height: 16px;
-    border: 1.5px solid {P["border"]};
+    border: 1.5px solid {c["border_strong"]};
     border-radius: 4px;
-    background-color: {P["surface"]};
+    background-color: {c["surface"]};
 }}
 
 QCheckBox::indicator:checked {{
-    background-color: {P["primary"]};
-    border-color: {P["primary"]};
+    background-color: {c["primary"]};
+    border-color: {c["primary"]};
 }}
 
 QCheckBox::indicator:hover {{
-    border-color: {P["primary"]};
+    border-color: {c["primary"]};
+}}
+
+QCheckBox:focus {{
+    color: {c["primary"]};
+}}
+
+QCheckBox::indicator:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 /* ============================================================
-   TAB WIDGET / TAB BAR
+   TABS
    ============================================================ */
 QTabWidget::pane {{
-    border: 1px solid {P["border"]};
-    border-radius: 0px 8px 8px 8px;
-    background-color: {P["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: 0px {RADIUS["lg"]}px {RADIUS["lg"]}px {RADIUS["lg"]}px;
+    background-color: {c["surface"]};
     top: -1px;
 }}
 
@@ -363,43 +991,47 @@ QTabBar {{
 }}
 
 QTabBar::tab {{
-    background-color: {P["tab_inactive"]};
-    color: {P["tab_inactive_text"]};
-    padding: 7px 18px;
+    background-color: {c["header_bg"]};
+    color: {c["text_subtle"]};
+    padding: 7px 16px;
     margin-right: 2px;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-    font-size: 9.5pt;
-    font-weight: 500;
-    border: 1px solid {P["border"]};
+    border-top-left-radius: {RADIUS["md"]}px;
+    border-top-right-radius: {RADIUS["md"]}px;
+    font-size: {FONTS["body"]}pt;
+    font-weight: 600;
+    border: 1px solid {c["border"]};
     border-bottom: none;
 }}
 
 QTabBar::tab:hover {{
-    background-color: {P["selection"]};
-    color: {P["primary"]};
+    background-color: {c["selection"]};
+    color: {c["primary"]};
 }}
 
 QTabBar::tab:selected {{
-    background-color: {P["tab_active"]};
-    color: {P["tab_active_text"]};
-    font-weight: 600;
-    border-color: {P["tab_active"]};
+    background-color: {c["primary"]};
+    color: {c["text_on_primary"]};
+    border-color: {c["primary"]};
+}}
+
+QTabBar::tab:focus {{
+    border: 2px solid {c["primary_press"]};
 }}
 
 /* ============================================================
-   TABLE VIEW
+   TABLES
    ============================================================ */
 QTableView {{
-    background-color: {P["surface"]};
-    alternate-background-color: {P["alt_row"]};
-    gridline-color: {P["border"]};
-    border: 1px solid {P["border"]};
-    border-radius: 6px;
-    color: {P["text"]};
-    selection-background-color: {P["selection"]};
-    selection-color: {P["selection_text"]};
-    font-size: 9.5pt;
+    background-color: {c["surface"]};
+    alternate-background-color: {c["alt_row"]};
+    gridline-color: {c["border"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
+    color: {c["text"]};
+    selection-background-color: {c["selection"]};
+    selection-color: {c["selection_text"]};
+    font-size: {FONTS["body"]}pt;
+    outline: none;
 }}
 
 QTableView::item {{
@@ -408,48 +1040,105 @@ QTableView::item {{
 }}
 
 QTableView::item:selected {{
-    background-color: {P["selection"]};
-    color: {P["selection_text"]};
+    background-color: {c["selection"]};
+    color: {c["selection_text"]};
+}}
+
+QTableView:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 QHeaderView::section {{
-    background-color: {P["header_bg"]};
-    color: {P["text_secondary"]};
-    padding: 6px 8px;
+    background-color: {c["header_bg"]};
+    color: {c["text"]};
+    padding: 7px 8px;
     border: none;
-    border-right: 1px solid {P["border"]};
-    border-bottom: 1px solid {P["border"]};
-    font-weight: 600;
-    font-size: 9pt;
+    border-right: 1px solid {c["border"]};
+    border-bottom: 1px solid {c["border"]};
+    font-weight: 700;
+    font-size: {FONTS["caption"]}pt;
 }}
 
 QHeaderView::section:first {{
-    border-top-left-radius: 6px;
+    border-top-left-radius: {RADIUS["md"]}px;
 }}
 
 QHeaderView::section:last {{
     border-right: none;
-    border-top-right-radius: 6px;
+    border-top-right-radius: {RADIUS["md"]}px;
+}}
+
+QHeaderView::section:checked {{
+    background-color: {c["selection"]};
+    color: {c["selection_text"]};
+}}
+
+QTableCornerButton::section {{
+    background-color: {c["header_bg"]};
+    border: none;
+}}
+
+/* ============================================================
+   LIST WIDGETS
+   ============================================================ */
+QListWidget {{
+    background-color: {c["surface"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
+    color: {c["text"]};
+    outline: none;
+    padding: 4px;
+}}
+
+QListWidget::item {{
+    padding: 7px 8px;
+    border-radius: {RADIUS["sm"]}px;
+}}
+
+QListWidget::item:hover {{
+    background-color: {c["surface_alt"]};
+}}
+
+QListWidget::item:selected {{
+    background-color: {c["selection"]};
+    color: {c["selection_text"]};
+}}
+
+QListWidget:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 /* ============================================================
    PLAIN TEXT EDIT
    ============================================================ */
-QPlainTextEdit {{
-    background-color: {P["alt_row"]};
-    border: 1px solid {P["border"]};
-    border-radius: 6px;
+QPlainTextEdit, QTextEdit {{
+    background-color: {c["surface_alt"]};
+    border: 1px solid {c["border"]};
+    border-radius: {RADIUS["md"]}px;
     padding: 6px 8px;
-    color: {P["text"]};
-    font-size: 9pt;
-    selection-background-color: {P["selection"]};
+    color: {c["text"]};
+    font-size: {FONTS["caption"]}pt;
+    selection-background-color: {c["selection"]};
+}}
+
+QPlainTextEdit:focus, QTextEdit:focus {{
+    border: 2px solid {c["primary"]};
 }}
 
 /* ============================================================
-   SPLITTER
+   SCROLL AREAS / SPLITTERS
    ============================================================ */
+QScrollArea {{
+    border: none;
+    background-color: {c["background"]};
+}}
+
+QScrollArea > QWidget > QWidget {{
+    background-color: {c["background"]};
+}}
+
 QSplitter::handle {{
-    background-color: {P["border"]};
+    background-color: {c["border"]};
 }}
 
 QSplitter::handle:horizontal {{
@@ -461,23 +1150,23 @@ QSplitter::handle:vertical {{
 }}
 
 /* ============================================================
-   SCROLL BAR
+   SCROLL BARS
    ============================================================ */
 QScrollBar:vertical {{
-    background: {P["scrollbar_bg"]};
+    background: {c["scrollbar_bg"]};
     width: 8px;
     border-radius: 4px;
-    margin: 0;
+    margin: 2px 1px;
 }}
 
 QScrollBar::handle:vertical {{
-    background: {P["scrollbar_handle"]};
+    background: {c["scrollbar_handle"]};
     border-radius: 4px;
-    min-height: 24px;
+    min-height: 28px;
 }}
 
 QScrollBar::handle:vertical:hover {{
-    background: {P["scrollbar_handle_hover"]};
+    background: {c["scrollbar_handle_hover"]};
 }}
 
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
@@ -485,20 +1174,20 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
 }}
 
 QScrollBar:horizontal {{
-    background: {P["scrollbar_bg"]};
+    background: {c["scrollbar_bg"]};
     height: 8px;
     border-radius: 4px;
-    margin: 0;
+    margin: 1px 2px;
 }}
 
 QScrollBar::handle:horizontal {{
-    background: {P["scrollbar_handle"]};
+    background: {c["scrollbar_handle"]};
     border-radius: 4px;
-    min-width: 24px;
+    min-width: 28px;
 }}
 
 QScrollBar::handle:horizontal:hover {{
-    background: {P["scrollbar_handle_hover"]};
+    background: {c["scrollbar_handle_hover"]};
 }}
 
 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
@@ -506,15 +1195,34 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{
 }}
 
 /* ============================================================
-   FORM LAYOUT LABELS
+   FORM LABELS / TOOLTIPS
    ============================================================ */
 QFormLayout QLabel {{
-    color: {P["text_secondary"]};
-    font-size: 9.5pt;
+    color: {c["text_muted"]};
+    font-size: {FONTS["body"]}pt;
+}}
+
+QToolTip {{
+    background-color: {c["text"]};
+    color: #FFFFFF;
+    border: none;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: {FONTS["caption"]}pt;
 }}
 """
 
 
-def apply_to_app(app: QApplication) -> None:
-    """Apply the Light Modern Analytics stylesheet to the given QApplication."""
-    app.setStyleSheet(get_stylesheet())
+def set_theme(app: QApplication, theme: str) -> str:
+    """Switch the global theme and re-apply the stylesheet."""
+    global _active_theme
+    name = theme if theme in THEMES else "light"
+    _active_theme = name
+    app.setProperty("processMinerTheme", name)
+    app.setStyleSheet(get_stylesheet(name))
+    return name
+
+
+def apply_to_app(app: QApplication, theme: str | None = None) -> None:
+    """Apply the Process Miner stylesheet to the given QApplication."""
+    set_theme(app, theme or _active_theme)

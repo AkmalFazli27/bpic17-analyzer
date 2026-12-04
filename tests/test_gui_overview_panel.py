@@ -64,8 +64,10 @@ def test_overview_computes_after_dataset_load(qt_app):
     assert panel.cases_value.text() == "2"
     assert panel.events_value.text() == "3"
     assert panel.mean_value.text() == "1.00 hari"
-    assert panel.start_value.text().startswith("2020-01-01")
-    assert panel.end_value.text().startswith("2020-01-03")
+    assert panel.start_value.text() == "1 Jan 2020"
+    assert panel.end_value.text() == "3 Jan 2020"
+    assert panel.start_value.toolTip().startswith("2020-01-01")
+    assert panel.end_value.toolTip().startswith("2020-01-03")
     assert panel.activity_model.rowCount() == 2
     assert panel.duration_model.rowCount() == 2
     assert not panel.summary_group.isHidden()

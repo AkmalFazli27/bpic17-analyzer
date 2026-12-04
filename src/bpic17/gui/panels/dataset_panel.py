@@ -5,44 +5,34 @@ from pathlib import Path
 import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QFileDialog,
-    QFormLayout,
-    QGroupBox,
+    QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
+    QLineEdit,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QTableView,
     QVBoxLayout,
     QWidget,
 )
 
+from bpic17 import config
 from bpic17.gui import dataset_io
 from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
+from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.empty_state import EmptyState
+from bpic17.gui.widgets.info_banner import InfoBanner
+from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.scroll_page import use_scroll_page
+from bpic17.gui.widgets.section_card import SectionCard
+from bpic17.gui.widgets.stat_card import StatCard
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
 from bpic17.models import LogInfo
-
-
-def _make_stat_card(label: str, value_text: str = "-", parent: QWidget | None = None) -> tuple[QWidget, QLabel]:
-    """Create a small KPI stat card. Returns (card_widget, value_label)."""
-    card = QWidget(parent)
-    card.setStyleSheet(
-        "QWidget { background: #FFFFFF; border: 1px solid #E2E8F0;"
-        " border-radius: 8px; }"
-    )
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 10, 14, 10)
-    layout.setSpacing(3)
-
-    lbl = QLabel(label, card)
-    lbl.setStyleSheet("font-size: 8.5pt; color: #64748B; font-weight: 500; border: none;")
-    layout.addWidget(lbl)
-
-    val = QLabel(value_text, card)
-    val.setStyleSheet("font-size: 13pt; font-weight: 700; color: #172033; border: none;")
-    layout.addWidget(val)
-
-    return card, val
 
 
 class DatasetPanel(QWidget):
@@ -58,6 +48,7 @@ class DatasetPanel(QWidget):
         self._last_warnings: list[str] = []
         self._last_error: str = ""
         self._import_generation = 0
+        self._attributes_frame = pd.DataFrame(columns=["Atribut", "Tipe"])
 
         self._build_ui()
         self.state.dataset_changed.connect(self._refresh_from_state)
@@ -76,146 +67,132 @@ class DatasetPanel(QWidget):
         return self._last_error
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 18)
-        layout.setSpacing(12)
+        layout = use_scroll_page(self, content_min_height=760)
 
-        # Header
-        title = QLabel("Dataset Ingestion & Management", self)
-        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
-        layout.addWidget(title)
-
-        desc = QLabel(
-            "Impor dan kelola event log BPI Challenge 2017 (.xes atau .xes.gz) untuk seluruh analisis proses mining.",
+        self.header = PageHeader(
+            "Dataset",
+            "Impor event log XES, periksa ringkasannya, lalu lanjut ke Overview.",
             self,
         )
-        desc.setWordWrap(True)
-        desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
-        layout.addWidget(desc)
-
-        # Action bar & Import Trigger Box
-        self.import_card = QWidget(self)
-        self.import_card.setObjectName("datasetImportCard")
-        self.import_card.setStyleSheet(
-            "QWidget#datasetImportCard { background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 8px; }"
-        )
-        import_layout = QHBoxLayout(self.import_card)
-        import_layout.setContentsMargins(16, 12, 16, 12)
-        import_layout.setSpacing(16)
-
-        info_box = QVBoxLayout()
-        info_box.setSpacing(3)
-        import_heading = QLabel("Event Log Ingestion", self.import_card)
-        import_heading.setStyleSheet("font-size: 10pt; font-weight: 600; color: #172033; border: none;")
-        info_box.addWidget(import_heading)
-
-        import_sub = QLabel(
-            "Format yang didukung: IEEE XES Standard (.xes) dan Compressed XES (.xes.gz)",
-            self.import_card,
-        )
-        import_sub.setStyleSheet("font-size: 9pt; color: #64748B; border: none;")
-        info_box.addWidget(import_sub)
-        import_layout.addLayout(info_box, 1)
-
-        self.import_button = QPushButton("Import Dataset...", self.import_card)
-        self.import_button.setObjectName("importButton")
-        self.import_button.setFixedHeight(34)
-        self.import_button.setMinimumWidth(140)
-        self.import_button.setStyleSheet(
-            "QPushButton#importButton { background-color: #2563EB; color: #FFFFFF; "
-            "border: none; border-radius: 6px; font-weight: 600; font-size: 9.5pt; padding: 7px 18px; }"
-            "QPushButton#importButton:hover { background-color: #1D4ED8; }"
-            "QPushButton#importButton:pressed { background-color: #1E40AF; }"
-            "QPushButton#importButton:disabled { background-color: #F1F5F9; color: #94A3B8; border: 1px solid #E2E8F0; }"
-        )
+        self.import_button = QPushButton("Impor Dataset...", self)
+        self.import_button.setProperty("variant", "primary")
+        self.import_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.import_button.setToolTip("Pilih file event log (.xes atau .xes.gz)")
         self.import_button.clicked.connect(self.open_file_dialog)
-        import_layout.addWidget(self.import_button)
+        self.header.add_action(self.import_button)
+        layout.addWidget(self.header)
 
-        layout.addWidget(self.import_card)
+        layout.addWidget(self._build_steps())
 
-        # Progress bar
+        self.banner = InfoBanner("info", "", parent=self)
+        layout.addWidget(self.banner)
+
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setObjectName("importProgress")
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(False)
-        self.progress_bar.setFixedHeight(5)
+        self.progress_bar.setFixedHeight(6)
         layout.addWidget(self.progress_bar)
 
-        # KPI cards row (4 cards: File, Cases, Events, Attributes)
-        cards_row = QHBoxLayout()
-        cards_row.setSpacing(10)
+        cards_row = QGridLayout()
+        cards_row.setContentsMargins(0, 0, 0, 0)
+        cards_row.setHorizontalSpacing(10)
+        cards_row.setVerticalSpacing(10)
 
-        self._file_card, self.file_value = _make_stat_card("Nama File Log", "-", self)
+        file_card = StatCard("Nama File", "-", icon="▤", parent=self)
+        self.file_value = file_card.value_label
         self.file_value.setObjectName("datasetFileValue")
-        self.file_value.setStyleSheet("font-size: 10pt; font-weight: 600; color: #172033; border: none;")
-        self.file_value.setWordWrap(True)
+        self.file_value.setProperty("compact", True)
+        self._file_card = file_card
 
-        self._cases_card, self.cases_value = _make_stat_card("Total Cases", "0", self)
+        cases_card = StatCard("Total Case", "0", icon="◫", parent=self)
+        self.cases_value = cases_card.value_label
         self.cases_value.setObjectName("datasetCasesValue")
 
-        self._events_card, self.events_value = _make_stat_card("Total Events", "0", self)
+        events_card = StatCard("Total Event", "0", icon="≡", parent=self)
+        self.events_value = events_card.value_label
         self.events_value.setObjectName("datasetEventsValue")
 
-        self._attrs_card, self.attributes_value = _make_stat_card("Jumlah Atribut", "0", self)
-        self.attributes_value.setObjectName("datasetAttributesValue")
+        activities_card = StatCard("Aktivitas", "0", icon="◇", parent=self)
+        self.activities_value = activities_card.value_label
 
-        cards_row.addWidget(self._file_card, 2)
-        cards_row.addWidget(self._cases_card, 1)
-        cards_row.addWidget(self._events_card, 1)
-        cards_row.addWidget(self._attrs_card, 1)
-        layout.addLayout(cards_row)
+        attributes_card = StatCard("Atribut", "0", icon="⌗", parent=self)
+        self.attributes_value = attributes_card.value_label
 
-        # Empty State Box (visible when no dataset)
-        self.empty_state_box = QWidget(self)
-        self.empty_state_box.setObjectName("datasetEmptyStateBox")
-        self.empty_state_box.setStyleSheet(
-            "QWidget#datasetEmptyStateBox { background-color: #F8FAFC; border: 1.5px dashed #CBD5E1; border-radius: 8px; }"
+        range_card = StatCard(
+            "Rentang Waktu",
+            "-",
+            icon="◷",
+            subtitle="Awal s/d akhir event",
+            parent=self,
         )
-        empty_layout = QVBoxLayout(self.empty_state_box)
-        empty_layout.setContentsMargins(24, 24, 24, 24)
-        empty_layout.setSpacing(6)
-        empty_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._range_card = range_card
+        self.time_range_value = range_card.value_label
 
-        empty_icon = QLabel("📁", self.empty_state_box)
-        empty_icon.setStyleSheet("font-size: 24pt; border: none;")
-        empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addWidget(empty_icon)
+        cards_row.addWidget(file_card, 0, 0)
+        cards_row.addWidget(cases_card, 0, 1)
+        cards_row.addWidget(events_card, 0, 2)
+        cards_row.addWidget(activities_card, 1, 0)
+        cards_row.addWidget(attributes_card, 1, 1)
+        cards_row.addWidget(range_card, 1, 2)
 
-        empty_title = QLabel("Belum Ada Dataset yang Dimuat", self.empty_state_box)
-        empty_title.setStyleSheet("font-size: 11pt; font-weight: 600; color: #334155; border: none;")
-        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addWidget(empty_title)
+        self.summary_group = QWidget(self)
+        self.summary_group.setLayout(cards_row)
+        layout.addWidget(self.summary_group)
 
-        empty_desc = QLabel(
-            "Silakan klik tombol 'Import Dataset...' di atas untuk memilih file event log (.xes / .xes.gz).\n"
-            "File 'datasets/BPI Challenge 2017.xes.gz' dapat ditemukan pada folder proyek.",
-            self.empty_state_box,
+        self.empty_state = EmptyState(
+            icon="▤",
+            title="Belum ada dataset",
+            description=(
+                "Mulai dengan memilih file event log XES. Setelah dimuat, "
+                "ringkasan case, event, aktivitas, dan atribut akan tampil di sini."
+            ),
+            action_text="Impor Dataset",
+            parent=self,
         )
-        empty_desc.setStyleSheet("font-size: 9pt; color: #64748B; border: none;")
-        empty_desc.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addWidget(empty_desc)
-        layout.addWidget(self.empty_state_box)
+        self.empty_state.action_clicked.connect(self.open_file_dialog)
+        self.empty_state_box = self.empty_state
+        layout.addWidget(self.empty_state)
 
-        # Status info group (visible when dataset loaded or error)
-        self.info_group = QGroupBox("Status & Metadata Dataset", self)
-        form = QFormLayout(self.info_group)
-        form.setContentsMargins(14, 10, 14, 10)
-        form.setSpacing(8)
+        self.attributes_card = SectionCard(
+            "Atribut Terdeteksi",
+            "Cari atribut untuk memeriksa ketersediaan kolom pada log.",
+            self,
+        )
+        search_row = QHBoxLayout()
+        search_row.setContentsMargins(0, 0, 0, 0)
+        search_row.setSpacing(8)
+        self.attribute_search = QLineEdit(self.attributes_card)
+        self.attribute_search.setPlaceholderText("Cari atribut...")
+        self.attribute_search.setClearButtonEnabled(True)
+        self.attribute_search.setToolTip("Ketik untuk menyaring daftar atribut")
+        self.attribute_search.textChanged.connect(self._filter_attribute_table)
+        search_row.addWidget(self.attribute_search, 1)
+        self.attributes_card.add_layout(search_row)
 
+        self.attributes_model = DataFrameTableModel(parent=self)
+        self.attributes_table = QTableView(self.attributes_card)
+        self.attributes_table.setObjectName("attributesTable")
+        self.attributes_table.setModel(self.attributes_model)
+        configure_table(self.attributes_table)
+        self.attributes_table.setMinimumHeight(150)
+        self.attributes_card.add_widget(self.attributes_table, 1)
+        layout.addWidget(self.attributes_card, 1)
+
+        self.info_group = SectionCard("Status & Metadata", "", self)
         self.status_value = QLabel("Belum ada dataset yang dimuat.", self.info_group)
         self.status_value.setObjectName("datasetStatusValue")
         self.status_value.setWordWrap(True)
-        form.addRow("Status:", self.status_value)
+        self.info_group.add_widget(self.status_value)
 
         self.attributes_list_label = QLabel("-", self.info_group)
+        self.attributes_list_label.setObjectName("captionText")
         self.attributes_list_label.setWordWrap(True)
-        self.attributes_list_label.setStyleSheet("font-size: 9pt; color: #475569;")
-        form.addRow("Atribut Terdeteksi:", self.attributes_list_label)
-
+        self.attributes_list_label.setStyleSheet("")
+        self.info_group.add_widget(self.attributes_list_label)
         layout.addWidget(self.info_group)
 
-        # Message view (warnings / logs)
         self.message_view = QPlainTextEdit(self)
         self.message_view.setObjectName("datasetMessageView")
         self.message_view.setReadOnly(True)
@@ -223,7 +200,40 @@ class DatasetPanel(QWidget):
         self.message_view.setVisible(False)
         layout.addWidget(self.message_view)
 
-        layout.addStretch(1)
+    def _build_steps(self) -> QWidget:
+        row = QWidget(self)
+        steps = QHBoxLayout(row)
+        steps.setContentsMargins(0, 0, 0, 0)
+        steps.setSpacing(8)
+        entries = (
+            ("1", "Pilih file", "Format .xes atau .xes.gz"),
+            ("2", "Periksa ringkasan", "Case, event, aktivitas, atribut"),
+            ("3", "Lanjut ke Overview", "Analisis siap dijalankan"),
+        )
+        for number, title, detail in entries:
+            step = QWidget(row)
+            step_layout = QHBoxLayout(step)
+            step_layout.setContentsMargins(10, 8, 10, 8)
+            step_layout.setSpacing(8)
+            badge = QLabel(number, step)
+            badge.setObjectName("valueText")
+            badge.setFixedWidth(18)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setToolTip(f"Langkah {number}: {title}")
+            text_layout = QVBoxLayout()
+            text_layout.setContentsMargins(0, 0, 0, 0)
+            text_layout.setSpacing(0)
+            title_lbl = QLabel(title, step)
+            title_lbl.setObjectName("valueText")
+            detail_lbl = QLabel(detail, step)
+            detail_lbl.setObjectName("captionText")
+            detail_lbl.setWordWrap(True)
+            text_layout.addWidget(title_lbl)
+            text_layout.addWidget(detail_lbl)
+            step_layout.addWidget(badge)
+            step_layout.addLayout(text_layout, 1)
+            steps.addWidget(step, 1)
+        return row
 
     def open_file_dialog(self) -> None:
         start_dir = Path.cwd()
@@ -249,6 +259,7 @@ class DatasetPanel(QWidget):
         self._last_warnings = []
         self._last_error = ""
         self._clear_messages()
+        self.banner.clear()
         self.progress_bar.setValue(0)
 
         self.state.clear_dataset()
@@ -281,6 +292,8 @@ class DatasetPanel(QWidget):
             return
         self._last_warnings.append(message)
         self._append_message(f"Peringatan: {message}")
+        self.banner.set_level("warning")
+        self.banner.set_message(f"Peringatan saat memuat: {message}")
 
     def _on_error(self, generation: int, message: str) -> None:
         if not self._is_current(generation):
@@ -293,6 +306,11 @@ class DatasetPanel(QWidget):
         self.state.set_dataset_status(
             DatasetStatus.ERROR,
             f"Gagal memuat dataset: {last_line}",
+        )
+        self.banner.set_level("danger")
+        self.banner.set_message(
+            f"Gagal memuat dataset. {last_line}",
+            details=message,
         )
         self.progress_bar.setVisible(False)
 
@@ -314,16 +332,35 @@ class DatasetPanel(QWidget):
             info,
             message=f"Dataset dimuat: {info.file_name}",
         )
+        self.banner.set_level("success")
+        self.banner.set_message(
+            f"Dataset {info.file_name} berhasil dimuat. Lanjut ke Overview."
+        )
 
     def _refresh_from_state(self) -> None:
         info = self.state.log_info
+        df = self.state.raw_df
         has_info = info is not None
+
         self.file_value.setText(info.file_name if has_info else "-")
         self.cases_value.setText(f"{info.n_cases:,}" if has_info else "0")
         self.events_value.setText(f"{info.n_events:,}" if has_info else "0")
 
         n_attrs = len(info.attributes) if has_info and info.attributes else 0
         self.attributes_value.setText(f"{n_attrs:,}" if has_info else "0")
+
+        n_activities = 0
+        time_range = "-"
+        time_tooltip = ""
+        if has_info and df is not None and not df.empty:
+            if config.ACTIVITY in df.columns:
+                n_activities = int(df[config.ACTIVITY].dropna().nunique())
+            time_range, time_tooltip = self._format_time_range_with_tooltip(df)
+        self.activities_value.setText(f"{n_activities:,}" if has_info else "0")
+        self.time_range_value.setText(time_range)
+        self.time_range_value.setToolTip(time_tooltip)
+        self._range_card.setToolTip(time_tooltip)
+
         if has_info and info.attributes:
             sample_attrs = ", ".join(info.attributes[:8])
             if len(info.attributes) > 8:
@@ -334,9 +371,11 @@ class DatasetPanel(QWidget):
 
         self.status_value.setText(self.state.dataset_message)
         self.status_value.setToolTip(self.state.dataset_message)
+        self._refresh_attribute_table(info, df)
 
-        # Toggle empty state vs info group
-        self.empty_state_box.setVisible(not has_info)
+        self.empty_state.setVisible(not has_info)
+        self.summary_group.setVisible(has_info or self.state.dataset_status is DatasetStatus.LOADING)
+        self.attributes_card.setVisible(has_info)
         self.info_group.setVisible(has_info)
 
         loading = self.state.dataset_status is DatasetStatus.LOADING
@@ -344,6 +383,60 @@ class DatasetPanel(QWidget):
         self.import_button.setEnabled(not loading)
         if loading and self.progress_bar.value() == 100:
             self.progress_bar.setValue(0)
+
+    def _format_time_range(self, df: pd.DataFrame) -> str:
+        short, _full = self._format_time_range_with_tooltip(df)
+        return short
+
+    def _format_time_range_with_tooltip(self, df: pd.DataFrame) -> tuple[str, str]:
+        if config.TIMESTAMP not in df.columns:
+            return "-", ""
+        timestamps = pd.to_datetime(
+            df[config.TIMESTAMP], errors="coerce", utc=True, format="mixed"
+        ).dropna()
+        if timestamps.empty:
+            return "-", ""
+        t_min = timestamps.min()
+        t_max = timestamps.max()
+        short = (
+            f"{t_min.day} {t_min.strftime('%b')} {t_min.year} \u2013 "
+            f"{t_max.day} {t_max.strftime('%b')} {t_max.year}"
+        )
+        full = f"{t_min.strftime('%Y-%m-%d %H:%M:%S')} \u2013 {t_max.strftime('%Y-%m-%d %H:%M:%S')}"
+        return short, full
+
+    def _refresh_attribute_table(
+        self,
+        info: LogInfo | None,
+        df: pd.DataFrame | None,
+    ) -> None:
+        if info is None or not info.attributes:
+            self._attributes_frame = pd.DataFrame(columns=["Atribut", "Tipe"])
+        else:
+            types: dict[str, str] = {}
+            if df is not None:
+                types = {str(col): str(dtype) for col, dtype in df.dtypes.items()}
+            self._attributes_frame = pd.DataFrame(
+                {
+                    "Atribut": list(info.attributes),
+                    "Tipe": [types.get(col, "-") for col in info.attributes],
+                }
+            )
+        self._filter_attribute_table(self.attribute_search.text())
+
+    def _filter_attribute_table(self, query: str) -> None:
+        query = (query or "").strip().casefold()
+        if self._attributes_frame.empty:
+            self.attributes_model.set_dataframe(self._attributes_frame)
+            return
+        if not query:
+            filtered = self._attributes_frame
+        else:
+            mask = self._attributes_frame["Atribut"].astype(str).str.casefold().str.contains(
+                query, regex=False, na=False
+            )
+            filtered = self._attributes_frame.loc[mask].reset_index(drop=True)
+        self.attributes_model.set_dataframe(filtered)
 
     def _clear_messages(self) -> None:
         self.message_view.clear()

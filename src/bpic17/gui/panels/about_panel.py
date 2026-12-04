@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import importlib
+import importlib.metadata
 import sys
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QVBoxLayout,
     QWidget,
 )
+
+from bpic17.gui.style import APP_DESCRIPTION, APP_NAME, APP_TAGLINE
+from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.section_card import SectionCard
 
 
 def _get_version(module_name: str) -> str:
@@ -22,7 +25,6 @@ def _get_version(module_name: str) -> str:
     except Exception:
         pass
     try:
-        import importlib.metadata
         return importlib.metadata.version(module_name)
     except Exception:
         return "Tidak diketahui"
@@ -31,20 +33,18 @@ def _get_version(module_name: str) -> str:
 def _make_tech_card(name: str, version: str, parent: QWidget) -> QWidget:
     """Create a small tech-stack card."""
     card = QWidget(parent)
-    card.setStyleSheet(
-        "QWidget { background: #FFFFFF; border: 1px solid #E2E8F0;"
-        " border-radius: 8px; }"
-    )
+    card.setObjectName("statCard")
     layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 10, 14, 10)
+    layout.setContentsMargins(14, 12, 14, 12)
     layout.setSpacing(2)
 
     name_lbl = QLabel(name, card)
-    name_lbl.setStyleSheet("font-size: 9.5pt; font-weight: 700; color: #172033; border: none;")
+    name_lbl.setObjectName("statLabel")
     layout.addWidget(name_lbl)
 
     ver_lbl = QLabel(version, card)
-    ver_lbl.setStyleSheet("font-size: 8.5pt; color: #64748B; border: none;")
+    ver_lbl.setObjectName("valueText")
+    ver_lbl.setWordWrap(True)
     layout.addWidget(ver_lbl)
 
     return card
@@ -59,31 +59,22 @@ class AboutPanel(QWidget):
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 18)
-        layout.setSpacing(14)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(16)
 
-        # Header
-        title = QLabel("Tentang BPIC17 Analyzer", self)
-        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
-        layout.addWidget(title)
-
-        app_desc = QLabel(
-            "BPIC17 Analyzer Desktop adalah aplikasi proses mining berbasis Python dan PySide6 "
-            "untuk menganalisis event log BPI Challenge 2017 (.xes / .xes.gz). "
-            "Aplikasi ini menyediakan evaluasi dinamis untuk latihan proses mining "
-            "(Exercise 11.7 A-E, 11.15, 11.18, 11.22), eksplorasi detail trace case, "
-            "dan ekspor hasil analisis ke CSV.",
+        self.header = PageHeader(
+            f"Tentang {APP_NAME}",
+            f"{APP_TAGLINE}. {APP_DESCRIPTION}",
             self,
         )
-        app_desc.setWordWrap(True)
-        app_desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
-        layout.addWidget(app_desc)
+        layout.addWidget(self.header)
 
-        # Tech stack group
-        tech_group = QGroupBox("Informasi Lingkungan & Dependensi", self)
+        tech_group = SectionCard(
+            "Informasi Lingkungan & Dependensi",
+            "Versi runtime yang digunakan aplikasi ini.",
+            self,
+        )
         tech_group.setObjectName("envGroup")
-        tech_layout = QVBoxLayout(tech_group)
-        tech_layout.setContentsMargins(12, 10, 12, 12)
 
         python_ver = sys.version.split()[0]
         pyside6_ver = _get_version("PySide6")
@@ -111,14 +102,16 @@ class AboutPanel(QWidget):
         cards_row.addWidget(card_qt)
         cards_row.addWidget(card_pd)
         cards_row.addWidget(card_pm)
-        tech_layout.addLayout(cards_row)
+        tech_group.add_layout(cards_row)
         layout.addWidget(tech_group)
 
-        # Analysis Coverage group
-        spec_group = QGroupBox("Cakupan Analisis", self)
+        spec_group = SectionCard(
+            "Cakupan Analisis",
+            "Aturan yang tersedia pada studi kasus BPIC17.",
+            self,
+        )
         spec_group.setObjectName("specGroup")
-        spec_layout = QVBoxLayout(spec_group)
-        spec_layout.setContentsMargins(14, 10, 14, 12)
+        spec_layout = spec_group.body_layout
         spec_layout.setSpacing(4)
 
         items = [
@@ -136,12 +129,12 @@ class AboutPanel(QWidget):
             row = QHBoxLayout()
             row.setSpacing(8)
             dot = QLabel("•", spec_group)
-            dot.setStyleSheet("color: #2563EB; font-weight: 700; border: none;")
+            dot.setObjectName("valueText")
             dot.setFixedWidth(12)
             row.addWidget(dot)
             text_lbl = QLabel(f"<b>{ex}</b>: {detail}", spec_group)
             text_lbl.setWordWrap(True)
-            text_lbl.setStyleSheet("font-size: 9pt; color: #172033; border: none;")
+            text_lbl.setObjectName("mutedText")
             row.addWidget(text_lbl, 1)
             spec_layout.addLayout(row)
 

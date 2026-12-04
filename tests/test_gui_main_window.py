@@ -5,25 +5,39 @@ import pytest
 
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import Qt
+
 from bpic17.gui import dataset_io
 from bpic17.gui.main_window import MainWindow
 from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.gui.style import current_theme
 from bpic17.models import LogInfo
 from tests.gui_helpers import wait_until
 from tests.helpers import make_log
 
-PAGE_LABELS = [
+SIDEBAR_PAGE_LABELS = [
     "Dataset",
-    "Overview",
+    "Statistik",
+    "Case",
+    "Varian",
     "Exercise 11.7",
     "Exercise 11.15",
     "Exercise 11.18",
     "Exercise 11.22",
-    "Explorer",
     "Export",
-    "General Filters",
     "About",
 ]
+
+PAGE_LABELS = [*SIDEBAR_PAGE_LABELS, "Filter"]
+
+NAV_GROUP_HEADERS = [
+    "DATA",
+    "ANALISIS",
+    "STUDI KASUS BPIC17",
+    "LAINNYA",
+]
+
+NAV_DISABLED = ["Peta Proses"]
 
 
 def _log_info(df: pd.DataFrame, file_name: str = "sample.xes") -> LogInfo:
@@ -49,21 +63,34 @@ def _sample_log() -> pd.DataFrame:
 def test_main_window_navigation_and_menus(qt_app):
     window = MainWindow()
 
-    assert window.windowTitle() == "BPIC17 Analyzer"
+    assert window.windowTitle() == "Process Miner"
     assert window.size().width() == 1200
     assert window.size().height() == 800
-    assert window.navigation_list.count() == len(PAGE_LABELS)
+    assert window.navigation_list.count() == (
+        len(SIDEBAR_PAGE_LABELS) + len(NAV_GROUP_HEADERS) + len(NAV_DISABLED)
+    )
     assert window.page_stack.count() == len(PAGE_LABELS)
-    assert [
+    assert set(window.pages) == set(PAGE_LABELS)
+
+    headers = [
         window.navigation_list.item(index).text()
         for index in range(window.navigation_list.count())
-    ] == PAGE_LABELS
-    assert "Open" in window.open_action.text()
-    assert "xit" in window.exit_action.text()
+        if window.navigation_list.item(index).text() in NAV_GROUP_HEADERS
+    ]
+    assert headers == NAV_GROUP_HEADERS
 
-    window.navigation_list.setCurrentRow(4)
+    for label in SIDEBAR_PAGE_LABELS:
+        window.show_page(label)
+        assert window.page_stack.currentWidget() is window.pages[label]
+        assert window.navigation_list.currentItem().data(
+            Qt.ItemDataRole.UserRole
+        ) == label
 
-    assert window.page_stack.currentIndex() == 4
+    window.show_page("Filter")
+    assert window.page_stack.currentWidget() is window.pages["Filter"]
+
+    assert "Buka" in window.open_action.text()
+    assert "Keluar" in window.exit_action.text()
     window.close()
 
 
@@ -77,7 +104,7 @@ def test_main_window_uses_shared_state(qt_app):
 
     state.set_dataset(df, info, message="Dataset siap.")
 
-    assert "sample.xes" in window.dataset_label.text()
+    assert "sample.xes" in window.dataset_label.full_text()
     assert "2" in window.counts_label.text()
     assert "3" in window.counts_label.text()
     assert window.status_message_label.text() == "Dataset siap."
@@ -130,7 +157,7 @@ def test_load_dataset_updates_state(qt_app, monkeypatch):
 
     assert window.state.log_info is info
     assert window.state.df is df
-    assert "sample.xes" in window.dataset_label.text()
+    assert "sample.xes" in window.dataset_label.full_text()
     assert window.dataset_panel.cases_value.text() == "2"
     assert window.dataset_panel.events_value.text() == "3"
     window.close()
@@ -167,3 +194,34 @@ def test_failed_reimport_clears_previous_dataset(qt_app, monkeypatch):
     assert "file rusak" in window.dataset_panel.last_error
     assert "file rusak" in window.status_message_label.text()
     window.close()
+
+
+def test_main_window_top_bar_drawer_and_theme(qt_app):
+    window = MainWindow()
+    df = _sample_log()
+    info = _log_info(df)
+    window.state.set_dataset(df, info, message="Dataset siap.")
+    qt_app.processEvents()
+
+    assert window.top_bar.dataset_chip.name_label.full_text() == "sample.xes"
+    assert "2 case" in window.counts_label.text()
+    assert "3 event" in window.counts_label.text()
+    assert window.top_bar.filter_button.badge.isHidden()
+
+    window.top_bar.filter_button.click()
+    assert window.filter_drawer.is_open()
+    window.filter_drawer.hide_drawer()
+
+    try:
+        assert current_theme() == "light"
+        assert not window.top_bar.theme_button.icon().isNull()
+        assert window.top_bar.theme_button.toolTip() == "Ganti ke tema gelap"
+        window.top_bar.theme_button.click()
+        assert current_theme() == "dark"
+        assert window.top_bar.theme_button.toolTip() == "Ganti ke tema terang"
+        window.top_bar.theme_button.click()
+        assert current_theme() == "light"
+        assert window.top_bar.theme_button.toolTip() == "Ganti ke tema gelap"
+    finally:
+        window._toggle_theme() if current_theme() == "dark" else None
+        window.close()

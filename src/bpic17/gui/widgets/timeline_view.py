@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 from bpic17 import config
 from bpic17.explorer.case_detail import get_case_events
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
+from bpic17.gui.widgets.table_utils import configure_table
 
 PREFERRED_COLUMNS = [
     "position",
@@ -74,16 +75,7 @@ class TimelineView(QWidget):
         self.table_view = QTableView(self)
         self.table_view.setObjectName("timelineTable")
         self.table_view.setModel(self.table_model)
-        self.table_view.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
-        )
-        self.table_view.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
-        self.table_view.setAlternatingRowColors(True)
-        self.table_view.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
-        )
+        configure_table(self.table_view, stretch=False)
 
         layout.addWidget(self.table_view, 1)
 
