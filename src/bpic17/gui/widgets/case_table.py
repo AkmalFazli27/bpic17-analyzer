@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
+from bpic17.gui.widgets.table_utils import configure_table
 
 
 class CaseTable(QWidget):
@@ -64,18 +65,9 @@ class CaseTable(QWidget):
         self.table_view = QTableView(self)
         self.table_view.setObjectName("caseTableView")
         self.table_view.setModel(self.table_model)
-        self.table_view.setEditTriggers(
-            QAbstractItemView.EditTrigger.NoEditTriggers
-        )
-        self.table_view.setSelectionBehavior(
-            QAbstractItemView.SelectionBehavior.SelectRows
-        )
+        configure_table(self.table_view)
         self.table_view.setSelectionMode(
             QAbstractItemView.SelectionMode.SingleSelection
-        )
-        self.table_view.setAlternatingRowColors(True)
-        self.table_view.horizontalHeader().setSectionResizeMode(
-            QHeaderView.ResizeMode.Stretch
         )
 
         selection_model = self.table_view.selectionModel()

@@ -245,21 +245,15 @@ class TestFilterPanelInMainWindow:
         window = MainWindow()
         assert hasattr(window, "filter_panel")
         assert isinstance(window.filter_panel, FilterPanel)
-        assert "General Filters" in window.pages
+        assert "Filter" in window.pages
         window.close()
 
-    def test_navigate_to_general_filters(self, qt_app):
-        """Navigating to 'General Filters' in the sidebar must show the filter panel."""
+    def test_navigate_to_filter_page(self, qt_app):
+        """Navigating to 'Filter' in the sidebar must show the filter panel."""
         window = MainWindow()
-        labels = [
-            window.navigation_list.item(i).text()
-            for i in range(window.navigation_list.count())
-        ]
-        idx = labels.index("General Filters")
-        window.navigation_list.setCurrentRow(idx)
+        window.show_page("Filter")
         qt_app.processEvents()
 
-        assert window.page_stack.currentIndex() == idx
         assert window.page_stack.currentWidget() is window.filter_panel
         window.close()
 

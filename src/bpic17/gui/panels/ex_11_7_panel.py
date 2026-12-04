@@ -4,18 +4,11 @@ from collections.abc import Callable
 from typing import Any
 
 import pandas as pd
-from PySide6.QtWidgets import (
-    QHBoxLayout,
-    QLabel,
-    QProgressBar,
-    QPushButton,
-    QTabWidget,
-    QVBoxLayout,
-    QWidget,
-)
+from PySide6.QtWidgets import QTabWidget, QWidget
 
 from bpic17.analysis.ex_11_7 import run_11_7
 from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.gui.widgets.exercise_shell import ExerciseShell
 from bpic17.gui.widgets.result_panel import ResultPanel
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
 from bpic17.models import AnalysisResult
@@ -68,50 +61,21 @@ class Ex117Panel(QWidget):
         return self._last_error
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 18)
-        layout.setSpacing(10)
-
-        # Header
-        title = QLabel("Exercise 11.7: Analisis Filter dan Cycle Time (A-E)", self)
-        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
-        layout.addWidget(title)
-
-        desc = QLabel(
-            "Analisis komprehensif 11.7 A-E: total case, rata-rata cycle time, "
-            "case dengan O_Accepted, case dengan O_Refused, dan case berakhir O_Cancelled.",
-            self,
+        self.shell = ExerciseShell(
+            "Exercise 11.7",
+            "Total case, cycle time, accepted, refused, dan cancelled.",
+            "Analisis komprehensif 11.7 A-E: jumlah case, rata-rata cycle time, "
+            "case dengan O_Accepted, case dengan O_Refused, dan case yang "
+            "berakhir dengan O_Cancelled. Hasil dihitung dari log aktif.",
+            "Tidak ada parameter tambahan. Analisis memakai event log yang "
+            "sedang aktif, termasuk hasil filter bila ada.",
+            parent=self,
         )
-        desc.setWordWrap(True)
-        desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
-        layout.addWidget(desc)
-
-        # Action bar
-        action_row = QHBoxLayout()
-        action_row.setSpacing(12)
-
-        self.run_button = QPushButton("Jalankan Analisis", self)
-        self.run_button.setObjectName("run117Button")
-        self.run_button.setFixedHeight(34)
+        self.run_button = self.shell.run_button
+        self.status_label = self.shell.status_label
+        self.progress_bar = self.shell.progress_bar
         self.run_button.clicked.connect(self.run_analysis)
-        action_row.addWidget(self.run_button)
 
-        self.status_label = QLabel("Belum ada dataset yang dimuat.", self)
-        self.status_label.setObjectName("status117Label")
-        self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("font-size: 9.5pt; color: #64748B;")
-        action_row.addWidget(self.status_label, 1)
-
-        layout.addLayout(action_row)
-
-        self.progress_bar = QProgressBar(self)
-        self.progress_bar.setObjectName("progress117")
-        self.progress_bar.setRange(0, 0)
-        self.progress_bar.setVisible(False)
-        self.progress_bar.setFixedHeight(5)
-        layout.addWidget(self.progress_bar)
-
-        # Tabs fill remaining space
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs117")
         self.result_panels: dict[str, ResultPanel] = {}
@@ -123,11 +87,17 @@ class Ex117Panel(QWidget):
             self.tabs.addTab(panel, label)
             self.result_panels[code] = panel
 
-        layout.addWidget(self.tabs, 1)
+        self.shell.add_result(self.tabs, 1)
+
+        from PySide6.QtWidgets import QVBoxLayout
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.shell)
 
     def run_analysis(self) -> None:
         if not self.state.has_dataset or self.state.df is None:
-            self.status_label.setText("Dataset belum tersedia.")
+            self.shell.set_status("Dataset belum tersedia.")
             return
 
         df = self.state.df
@@ -137,7 +107,7 @@ class Ex117Panel(QWidget):
         self._last_error = ""
 
         self._set_running_state(True)
-        self.status_label.setText("Menjalankan analisis 11.7 A-E...")
+        self.shell.set_status("Menjalankan analisis 11.7 A-E...")
         self.status_label.setToolTip("")
 
         worker = AnalysisWorker(self._analysis_fn, df)
@@ -153,27 +123,36 @@ class Ex117Panel(QWidget):
 
     def _set_running_state(self, running: bool) -> None:
         self._is_running = running
-        self.run_button.setEnabled(not running and self.state.has_dataset)
-        self.progress_bar.setVisible(running)
+        self.shell.set_running(running, self.state.has_dataset)
 
-    def _on_worker_finished(self, generation: int, target_df: pd.DataFrame, result: Any) -> None:
+    def _on_worker_finished(
+        self, generation: int, target_df: pd.DataFrame, result: Any
+    ) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
             return
         self._set_running_state(False)
         if not isinstance(result, list):
-            self._on_worker_error(generation, target_df, "Format hasil 11.7 bukan list.")
+            self._on_worker_error(
+                generation, target_df, "Format hasil 11.7 bukan list."
+            )
             return
-        self.status_label.setText("Analisis 11.7 selesai.")
+        self.shell.set_status("Analisis 11.7 selesai.", "success")
         self.state.set_results(self.EXERCISE_CODE, result)
         self._render_results(result)
 
-    def _on_worker_error(self, generation: int, target_df: pd.DataFrame, error_msg: str) -> None:
+    def _on_worker_error(
+        self, generation: int, target_df: pd.DataFrame, error_msg: str
+    ) -> None:
         if generation != self._analysis_generation or self.state.df is not target_df:
             return
         self._set_running_state(False)
         self._last_error = error_msg
-        first_line = error_msg.strip().splitlines()[-1] if error_msg else "Terjadi kesalahan."
-        self.status_label.setText(f"Analisis gagal: {first_line}")
+        first_line = (
+            error_msg.strip().splitlines()[-1]
+            if error_msg
+            else "Terjadi kesalahan."
+        )
+        self.shell.set_status(f"Analisis gagal: {first_line}", "danger")
         self.status_label.setToolTip(error_msg)
 
     def _render_results(self, results: list[AnalysisResult]) -> None:
@@ -204,17 +183,19 @@ class Ex117Panel(QWidget):
             cached = self.state.results_for(self.EXERCISE_CODE)
             if cached:
                 self._render_results(cached)
-                self.status_label.setText("Analisis siap (hasil tersimpan).")
+                self.shell.set_status(
+                    "Analisis siap (hasil tersimpan).", "success"
+                )
             else:
                 self._clear_results()
-                self.status_label.setText("Dataset siap. Klik 'Jalankan Analisis'.")
+                self.shell.set_status("Dataset siap. Klik 'Jalankan Analisis'.")
             self.run_button.setEnabled(True)
         else:
             self._clear_results()
             if self.state.dataset_status is DatasetStatus.LOADING:
-                self.status_label.setText("Memuat dataset...")
+                self.shell.set_status("Memuat dataset...")
             elif self.state.dataset_status is DatasetStatus.ERROR:
-                self.status_label.setText("Dataset gagal dimuat.")
+                self.shell.set_status("Dataset gagal dimuat.", "danger")
             else:
-                self.status_label.setText("Belum ada dataset yang dimuat.")
+                self.shell.set_status("Belum ada dataset yang dimuat.")
             self.run_button.setEnabled(False)

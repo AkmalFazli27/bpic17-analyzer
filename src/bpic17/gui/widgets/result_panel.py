@@ -15,28 +15,9 @@ from PySide6.QtWidgets import (
 )
 
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
+from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.stat_card import StatCard
 from bpic17.models import AnalysisResult
-
-
-def _metric_card(label: str, value: str = "-", parent: QWidget | None = None) -> tuple[QWidget, QLabel]:
-    """Small inline metric card: returns (card_widget, value_label)."""
-    card = QWidget(parent)
-    card.setStyleSheet(
-        "QWidget { background: #FFFFFF; border: 1px solid #E2E8F0;"
-        " border-radius: 8px; }"
-    )
-    layout = QVBoxLayout(card)
-    layout.setContentsMargins(14, 8, 14, 8)
-    layout.setSpacing(2)
-
-    lbl = QLabel(label, card)
-    lbl.setStyleSheet("font-size: 8.5pt; color: #64748B; font-weight: 500; border: none;")
-    layout.addWidget(lbl)
-
-    val = QLabel(value, card)
-    val.setStyleSheet("font-size: 13pt; font-weight: 700; color: #172033; border: none;")
-    layout.addWidget(val)
-    return card, val
 
 
 class ResultPanel(QWidget):
@@ -73,14 +54,12 @@ class ResultPanel(QWidget):
 
         self.title_label = QLabel("-", header_widget)
         self.title_label.setObjectName("resultTitle")
-        self.title_label.setStyleSheet("font-size: 11pt; font-weight: 700; color: #172033;")
         self.title_label.setWordWrap(True)
         hw_layout.addWidget(self.title_label)
 
         self.rule_label = QLabel("-", header_widget)
         self.rule_label.setObjectName("resultRule")
         self.rule_label.setWordWrap(True)
-        self.rule_label.setStyleSheet("font-size: 9pt; color: #64748B; font-style: italic;")
         hw_layout.addWidget(self.rule_label)
         layout.addWidget(header_widget)
 
@@ -91,19 +70,32 @@ class ResultPanel(QWidget):
         cards_row = QHBoxLayout()
         cards_row.setSpacing(10)
 
-        _, self.cases_value = _metric_card("Jumlah Case", "-", self.metrics_group)
+        cases_card = StatCard("Jumlah Case", "-", parent=self.metrics_group)
+        self.cases_value = cases_card.value_label
         self.cases_value.setObjectName("resultCasesValue")
-        _, self.denominator_value = _metric_card("Denominator", "-", self.metrics_group)
+
+        denominator_card = StatCard(
+            "Denominator", "-", parent=self.metrics_group
+        )
+        self.denominator_value = denominator_card.value_label
         self.denominator_value.setObjectName("resultDenominatorValue")
-        _, self.percentage_value = _metric_card("Persentase", "-", self.metrics_group)
+
+        percentage_card = StatCard(
+            "Persentase", "-", parent=self.metrics_group
+        )
+        self.percentage_value = percentage_card.value_label
         self.percentage_value.setObjectName("resultPercentageValue")
-        _, self.mean_cycle_value = _metric_card("Mean Cycle Time", "-", self.metrics_group)
+
+        mean_cycle_card = StatCard(
+            "Mean Cycle Time", "-", parent=self.metrics_group
+        )
+        self.mean_cycle_value = mean_cycle_card.value_label
         self.mean_cycle_value.setObjectName("resultMeanCycleValue")
 
-        cards_row.addWidget(self.cases_value.parentWidget())
-        cards_row.addWidget(self.denominator_value.parentWidget())
-        cards_row.addWidget(self.percentage_value.parentWidget())
-        cards_row.addWidget(self.mean_cycle_value.parentWidget())
+        cards_row.addWidget(cases_card, 1)
+        cards_row.addWidget(denominator_card, 1)
+        cards_row.addWidget(percentage_card, 1)
+        cards_row.addWidget(mean_cycle_card, 1)
         mg_layout.addLayout(cards_row)
         layout.addWidget(self.metrics_group)
 
@@ -126,7 +118,6 @@ class ResultPanel(QWidget):
 
         self.evidence_count_label = QLabel("Tidak ada evidence.", self.evidence_group)
         self.evidence_count_label.setObjectName("evidenceCount")
-        self.evidence_count_label.setStyleSheet("font-size: 9pt; color: #64748B;")
         evidence_layout.addWidget(self.evidence_count_label)
 
         # Empty-state friendly placeholder
@@ -134,10 +125,7 @@ class ResultPanel(QWidget):
             "Klik 'Jalankan Analisis' di atas untuk memulai evaluasi aturan.",
             self.evidence_group,
         )
-        self.empty_state_label.setStyleSheet(
-            "font-size: 9.5pt; color: #94A3B8; padding: 20px; background: #F8FAFC;"
-            " border: 1px dashed #CBD5E1; border-radius: 6px;"
-        )
+        self.empty_state_label.setObjectName("resultEmptyHint")
         self.empty_state_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         evidence_layout.addWidget(self.empty_state_label)
 
@@ -145,10 +133,7 @@ class ResultPanel(QWidget):
         self.evidence_table = QTableView(self.evidence_group)
         self.evidence_table.setObjectName("evidenceTable")
         self.evidence_table.setModel(self.evidence_model)
-        self.evidence_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.evidence_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.evidence_table.setAlternatingRowColors(True)
-        self.evidence_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        configure_table(self.evidence_table)
         self.evidence_table.setVisible(False)
         evidence_layout.addWidget(self.evidence_table, 1)
 

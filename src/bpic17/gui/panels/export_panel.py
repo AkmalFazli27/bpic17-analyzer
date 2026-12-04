@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFileDialog,
-    QGroupBox,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -16,16 +16,19 @@ from PySide6.QtWidgets import (
 
 from bpic17.export.exporter import export_cases, export_summary
 from bpic17.gui.state import AppState
+from bpic17.gui.widgets.empty_state import EmptyState
+from bpic17.gui.widgets.info_banner import InfoBanner
+from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.scroll_page import use_scroll_page
+from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.workers import WorkerRunner
 from bpic17.models import AnalysisResult
-
-_FEEDBACK_DEFAULT = "font-size: 9.5pt; color: #64748B;"
-_FEEDBACK_SUCCESS = "font-size: 9.5pt; color: #16A34A; font-weight: 600;"
-_FEEDBACK_ERROR = "font-size: 9.5pt; color: #DC2626; font-weight: 600;"
 
 
 class ExportPanel(QWidget):
     """Panel for exporting analysis results and cases to CSV."""
+
+    exercise_requested = Signal()
 
     def __init__(
         self,
@@ -52,97 +55,114 @@ class ExportPanel(QWidget):
         return self._last_error
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 18, 24, 18)
-        layout.setSpacing(12)
+        layout = use_scroll_page(self, content_min_height=620)
 
-        # Header
-        title = QLabel("Export Data Analisis", self)
-        title.setStyleSheet("font-size: 14pt; font-weight: 700; color: #172033;")
-        layout.addWidget(title)
-
-        desc = QLabel(
-            "Ekspor ringkasan seluruh hasil latihan atau daftar case ID dan "
-            "kolom bukti (evidence) ke format CSV (UTF-8 with BOM).",
+        self.header = PageHeader(
+            "Export",
+            "Ekspor ringkasan hasil analisis atau daftar case beserta evidence ke CSV.",
             self,
         )
-        desc.setWordWrap(True)
-        desc.setStyleSheet("font-size: 9.5pt; color: #64748B;")
-        layout.addWidget(desc)
+        layout.addWidget(self.header)
 
-        self.status_label = QLabel("Belum ada hasil analisis yang siap diekspor.", self)
-        self.status_label.setObjectName("exportStatusLabel")
+        self.status_label = QLabel(
+            "Belum ada hasil analisis yang siap diekspor.", self
+        )
+        self.status_label.setObjectName("mutedText")
         self.status_label.setWordWrap(True)
-        self.status_label.setStyleSheet("font-size: 9.5pt; color: #64748B;")
         layout.addWidget(self.status_label)
 
-        # Section 1: Summary Export
-        summary_group = QGroupBox("Ekspor Ringkasan Semua Analisis", self)
-        summary_group.setObjectName("summaryExportGroup")
-        sg_layout = QVBoxLayout(summary_group)
-        sg_layout.setContentsMargins(14, 10, 14, 12)
-        sg_layout.setSpacing(8)
-
-        summary_desc = QLabel(
-            "Format: CSV (UTF-8 BOM)\n"
-            "Kolom: kode, judul, aturan, n_cases, denominator, persentase, "
-            "mean_cycle_days, notes",
-            summary_group,
+        self.empty_state = EmptyState(
+            icon="⇩",
+            title="Belum ada hasil untuk diekspor",
+            description=(
+                "Jalankan salah satu latihan terlebih dahulu. Hasil analisis "
+                "akan tersedia di halaman ini untuk diekspor ke CSV."
+            ),
+            action_text="Buka Exercise 11.7",
+            parent=self,
         )
+        self.empty_state.action_clicked.connect(self.exercise_requested)
+        layout.addWidget(self.empty_state)
+
+        self.content = QWidget(self)
+        content_layout = QVBoxLayout(self.content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(16)
+
+        summary_card = SectionCard(
+            "Ekspor Ringkasan Semua Analisis",
+            "Satu baris per hasil analisis, siap dibuka di spreadsheet.",
+            self.content,
+        )
+        summary_desc = QLabel(
+            "Format CSV (UTF-8 BOM). Kolom: kode, judul, aturan, n_cases, "
+            "denominator, persentase, mean_cycle_days, notes.",
+            summary_card,
+        )
+        summary_desc.setObjectName("mutedText")
         summary_desc.setWordWrap(True)
-        summary_desc.setStyleSheet("font-size: 9pt; color: #64748B;")
-        sg_layout.addWidget(summary_desc)
+        summary_card.add_widget(summary_desc)
 
-        self.export_summary_button = QPushButton("Ekspor Ringkasan CSV...", summary_group)
-        self.export_summary_button.setObjectName("exportSummaryButton")
-        self.export_summary_button.setFixedHeight(34)
+        self.export_summary_button = QPushButton(
+            "Ekspor Ringkasan CSV...", summary_card
+        )
+        self.export_summary_button.setProperty("variant", "primary")
+        self.export_summary_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_summary_button.setToolTip("Simpan ringkasan semua analisis")
         self.export_summary_button.clicked.connect(self.export_summary_dialog)
-        sg_layout.addWidget(self.export_summary_button)
-        layout.addWidget(summary_group)
+        summary_card.add_widget(self.export_summary_button)
+        content_layout.addWidget(summary_card)
 
-        # Section 2: Cases & Evidence Export
-        cases_group = QGroupBox("Ekspor Kasus & Evidence per Latihan", self)
-        cases_group.setObjectName("casesExportGroup")
-        cg_layout = QVBoxLayout(cases_group)
-        cg_layout.setContentsMargins(14, 10, 14, 12)
-        cg_layout.setSpacing(8)
-
+        cases_card = SectionCard(
+            "Ekspor Kasus & Evidence per Latihan",
+            "Pilih satu hasil analisis, lalu tentukan apakah evidence disertakan.",
+            self.content,
+        )
         combo_row = QHBoxLayout()
-        combo_lbl = QLabel("Pilih Hasil Analisis:", cases_group)
-        combo_lbl.setStyleSheet("font-size: 9.5pt; color: #64748B;")
+        combo_row.setContentsMargins(0, 0, 0, 0)
+        combo_row.setSpacing(8)
+        combo_lbl = QLabel("Hasil analisis", cases_card)
+        combo_lbl.setObjectName("mutedText")
         combo_row.addWidget(combo_lbl)
-        self.exercise_combo = QComboBox(cases_group)
+        self.exercise_combo = QComboBox(cases_card)
         self.exercise_combo.setObjectName("exportExerciseCombo")
+        self.exercise_combo.setToolTip("Pilih hasil analisis yang akan diekspor")
         combo_row.addWidget(self.exercise_combo, 1)
-        cg_layout.addLayout(combo_row)
+        cases_card.add_layout(combo_row)
 
         self.include_evidence_check = QCheckBox(
-            "Sertakan kolom bukti (evidence)", cases_group
+            "Sertakan kolom bukti (evidence)", cases_card
         )
         self.include_evidence_check.setObjectName("includeEvidenceCheck")
         self.include_evidence_check.setChecked(True)
-        cg_layout.addWidget(self.include_evidence_check)
+        self.include_evidence_check.setToolTip(
+            "Jika aktif, ekspor menyertakan detail event pendukung"
+        )
+        cases_card.add_widget(self.include_evidence_check)
 
-        self.export_cases_button = QPushButton("Ekspor Daftar Case CSV...", cases_group)
-        self.export_cases_button.setObjectName("exportCasesButton")
-        self.export_cases_button.setFixedHeight(34)
+        self.export_cases_button = QPushButton(
+            "Ekspor Daftar Case CSV...", cases_card
+        )
+        self.export_cases_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_cases_button.setToolTip("Simpan daftar case hasil analisis")
         self.export_cases_button.clicked.connect(self.export_cases_dialog)
-        cg_layout.addWidget(self.export_cases_button)
-        layout.addWidget(cases_group)
+        cases_card.add_widget(self.export_cases_button)
+        content_layout.addWidget(cases_card)
 
-        # Feedback Area
-        feedback_group = QGroupBox("Status Ekspor", self)
-        feedback_group.setObjectName("feedbackGroup")
-        fg_layout = QVBoxLayout(feedback_group)
-        fg_layout.setContentsMargins(14, 10, 14, 10)
-        self.feedback_label = QLabel("Belum ada aktivitas ekspor.", feedback_group)
-        self.feedback_label.setObjectName("exportFeedbackLabel")
-        self.feedback_label.setWordWrap(True)
-        self.feedback_label.setStyleSheet(_FEEDBACK_DEFAULT)
-        fg_layout.addWidget(self.feedback_label)
-        layout.addWidget(feedback_group)
+        feedback_card = SectionCard("Status Ekspor", "", self.content)
+        self.feedback_banner = InfoBanner(
+            "info", "Belum ada aktivitas ekspor.", parent=feedback_card
+        )
+        self.feedback_label = self.feedback_banner.message_label
+        feedback_card.add_widget(self.feedback_banner)
+        content_layout.addWidget(feedback_card)
+        content_layout.addStretch(1)
 
-        layout.addStretch(1)
+        layout.addWidget(self.content, 1)
+
+    def _set_feedback(self, message: str, level: str) -> None:
+        self.feedback_banner.set_level(level)
+        self.feedback_banner.set_message(message)
 
     def _on_results_changed(self) -> None:
         results = self.state.all_results()
@@ -156,6 +176,8 @@ class ExportPanel(QWidget):
             self.export_summary_button.setEnabled(False)
             self.export_cases_button.setEnabled(False)
             self.exercise_combo.setEnabled(False)
+            self.empty_state.setVisible(True)
+            self.content.setVisible(False)
             return
 
         self.status_label.setText(
@@ -164,6 +186,8 @@ class ExportPanel(QWidget):
         self.export_summary_button.setEnabled(True)
         self.export_cases_button.setEnabled(True)
         self.exercise_combo.setEnabled(True)
+        self.empty_state.setVisible(False)
+        self.content.setVisible(True)
 
         for result in results:
             label = f"[{result.code}] {result.title} ({result.n_cases:,} case)"
@@ -176,21 +200,21 @@ class ExportPanel(QWidget):
         results = self.state.all_results()
         if not results:
             self._last_error = "Tidak ada hasil analisis untuk diekspor."
-            self.feedback_label.setText(f"Gagal: {self._last_error}")
-            self.feedback_label.setStyleSheet(_FEEDBACK_ERROR)
+            self._set_feedback(f"Gagal: {self._last_error}", "danger")
             return False
         try:
             export_summary(results, str(path))
             self._last_error = ""
-            self.feedback_label.setText(
-                f"Sukses: Ringkasan {len(results)} analisis berhasil disimpan ke {path}"
+            self._set_feedback(
+                f"Sukses: Ringkasan {len(results)} analisis berhasil disimpan ke {path}",
+                "success",
             )
-            self.feedback_label.setStyleSheet(_FEEDBACK_SUCCESS)
             return True
         except Exception as exc:
             self._last_error = str(exc)
-            self.feedback_label.setText(f"Gagal mengekspor ringkasan: {exc}")
-            self.feedback_label.setStyleSheet(_FEEDBACK_ERROR)
+            self._set_feedback(
+                f"Gagal mengekspor ringkasan: {exc}", "danger"
+            )
             return False
 
     def export_cases_to_path(
@@ -203,16 +227,17 @@ class ExportPanel(QWidget):
             export_cases(result, str(path), include_evidence=include_evidence)
             self._last_error = ""
             evidence_note = "dengan evidence" if include_evidence else "hanya ID"
-            self.feedback_label.setText(
+            self._set_feedback(
                 f"Sukses: {result.n_cases} case [{result.code}] "
-                f"({evidence_note}) berhasil disimpan ke {path}"
+                f"({evidence_note}) berhasil disimpan ke {path}",
+                "success",
             )
-            self.feedback_label.setStyleSheet(_FEEDBACK_SUCCESS)
             return True
         except Exception as exc:
             self._last_error = str(exc)
-            self.feedback_label.setText(f"Gagal mengekspor case [{result.code}]: {exc}")
-            self.feedback_label.setStyleSheet(_FEEDBACK_ERROR)
+            self._set_feedback(
+                f"Gagal mengekspor case [{result.code}]: {exc}", "danger"
+            )
             return False
 
     def export_summary_dialog(self) -> str | None:
@@ -221,7 +246,7 @@ class ExportPanel(QWidget):
         file_path, _ = QFileDialog.getSaveFileName(
             self,
             "Simpan Ringkasan Analisis",
-            "bpic17_analysis_summary.csv",
+            "process_mining_analysis_summary.csv",
             "CSV Files (*.csv);;All Files (*)",
         )
         if not file_path:
@@ -245,6 +270,8 @@ class ExportPanel(QWidget):
         if not file_path:
             return None
         include_evidence = self.include_evidence_check.isChecked()
-        if self.export_cases_to_path(result, file_path, include_evidence=include_evidence):
+        if self.export_cases_to_path(
+            result, file_path, include_evidence=include_evidence
+        ):
             return file_path
         return None
