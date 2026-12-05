@@ -163,7 +163,7 @@ def test_load_dataset_updates_state(qt_app, monkeypatch):
     window.close()
 
 
-def test_failed_reimport_clears_previous_dataset(qt_app, monkeypatch):
+def test_failed_reimport_preserves_previous_dataset(qt_app, monkeypatch):
     state = AppState()
     window = MainWindow(state=state)
     df = _sample_log()
@@ -175,6 +175,7 @@ def test_failed_reimport_clears_previous_dataset(qt_app, monkeypatch):
         window.worker_runner,
         lambda: state.overview is not None,
     )
+    previous_overview = state.overview
 
     def failing_loader(path, progress_cb=None):
         raise ValueError("file rusak")
@@ -186,11 +187,11 @@ def test_failed_reimport_clears_previous_dataset(qt_app, monkeypatch):
     assert wait_until(
         qt_app,
         window.worker_runner,
-        lambda: state.dataset_status is DatasetStatus.ERROR,
+        lambda: state.dataset_status is DatasetStatus.READY,
     )
-    assert state.df is None
-    assert state.log_info is None
-    assert state.overview is None
+    assert state.df is df
+    assert state.log_info is info
+    assert state.overview is previous_overview
     assert "file rusak" in window.dataset_panel.last_error
     assert "file rusak" in window.status_message_label.text()
     window.close()

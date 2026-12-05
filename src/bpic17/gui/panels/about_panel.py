@@ -107,7 +107,7 @@ class AboutPanel(QWidget):
 
         spec_group = SectionCard(
             "Cakupan Analisis",
-            "Aturan yang tersedia pada studi kasus BPIC17.",
+            "Aturan Exercise dapat dijalankan pada event log yang dimuat.",
             self,
         )
         spec_group.setObjectName("specGroup")
@@ -117,12 +117,11 @@ class AboutPanel(QWidget):
         items = [
             ("Exercise 11.7 A", "Total unique case pada log aktif"),
             ("Exercise 11.7 B", "Rata-rata cycle time seluruh case (hari)"),
-            ("Exercise 11.7 C", "Filter contains 'O_Accepted'"),
-            ("Exercise 11.7 D", "Filter contains 'O_Refused'"),
-            ("Exercise 11.7 E", "Filter endpoint 'O_Cancelled'"),
-            ("Exercise 11.15", "≥ 2 complete occurrence 'W_Assess Potential Fraud'"),
+            ("Exercise 11.7 C–D", "Case yang memuat aktivitas terpilih"),
+            ("Exercise 11.7 E", "Case yang berakhir dengan aktivitas terpilih"),
+            ("Exercise 11.15", "≥ 2 complete occurrence dari aktivitas terpilih"),
             ("Exercise 11.18", "≥ 2 complete occurrence oleh resource identik"),
-            ("Exercise 11.22", "'O_Cancelled' eventually followed by 'O_Accepted'"),
+            ("Exercise 11.22", "Satu aktivitas diikuti aktivitas berikutnya dalam satu case"),
         ]
 
         for ex, detail in items:

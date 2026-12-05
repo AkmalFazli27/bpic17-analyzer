@@ -237,7 +237,7 @@ class OverviewPanel(QWidget):
         status = self.state.dataset_status
         df = self.state.df
 
-        if status is DatasetStatus.READY and df is not None:
+        if df is not None and status in (DatasetStatus.READY, DatasetStatus.LOADING):
             if self.state.overview is not None:
                 self._computing_df = None
                 self._failed_df = None

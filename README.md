@@ -1,92 +1,71 @@
-# BPIC17 Analyzer Desktop
+# Process Miner
 
-Aplikasi desktop Python untuk mengimpor event log BPI Challenge 2017 (`.xes`)
-dan menjawab Exercise 11.7 A-E, 11.15, 11.18, dan 11.22 secara dinamis, dengan
-bukti case dan ekspor CSV.
+Aplikasi desktop PySide6 dan PM4Py untuk mengimpor event log XES, memeriksa
+atribut, memfilter case atau event, serta menjalankan Exercise 11.7 A-E,
+11.15, 11.18, dan 11.22 dengan bukti case dan ekspor CSV.
 
-## Status implementasi
+## Instalasi Windows
 
-Repositori ini sudah berisi implementasi analisis A1-A4. GUI dan Exercise 11.18
-milik A5 masih berupa scaffold/TODO, sehingga aplikasi desktop belum menjadi
-antarmuka lengkap.
-
-| Bagian | Owner | Status | Bukti utama |
-|---|---|---|---|
-| Loader, durations, overview, 11.22 | A1 | Selesai | `src/bpic17/core/`, `src/bpic17/analysis/ex_11_22.py`, `tests/test_loader.py`, `tests/test_durations.py`, `tests/test_overview.py`, `tests/test_ex_11_22.py` |
-| `filter_contains`, 11.7 A-C, penggabung 11.7 | A2 | Selesai dan divalidasi pada BPIC17 | `src/bpic17/core/filters_contains.py`, `src/bpic17/analysis/ex_11_7_abc.py`, `src/bpic17/analysis/ex_11_7.py`, `tests/test_ex_11_7_abc*.py`, `docs/laporan/analisis_a2_ex117_abc.md` |
-| 11.7 D-E, Case Explorer, ekspor CSV | A3 | Selesai | `src/bpic17/analysis/ex_11_7_de.py`, `src/bpic17/explorer/`, `src/bpic17/export/`, `tests/test_ex_11_7_de.py`, `tests/test_exporter.py` |
-| 11.15 dan helper complete occurrence | A4 | Selesai | `src/bpic17/analysis/ex_11_15.py`, `src/bpic17/core/filters.py`, `tests/test_ex_11_15*.py` |
-| 11.18 dan GUI PySide6 | A5 | Belum selesai | `src/bpic17/analysis/ex_11_18.py` masih stub; panel GUI masih scaffold |
-
-Laporan A2 yang memuat metode, angka dataset asli, dan batasan ada di
-[`docs/laporan/analisis_a2_ex117_abc.md`](docs/laporan/analisis_a2_ex117_abc.md).
-Kontribusi tiap anggota ada di [`docs/laporan/kontribusi/`](docs/laporan/kontribusi/).
-
-Verifikasi terakhir (22 November 2026, dataset BPIC17 asli):
-
-```text
-py -3.12 -m pytest -q
-110 tests: 107 passed, 3 skipped, 0 failed
-```
-
-Yang masih di-skip adalah test import GUI (PySide6 tidak terpasang) dan dua test
-pembanding export Disco yang filenya tidak tersedia. Empat test demo backend
-berjalan pada log sintetis dan tidak memerlukan dataset. Kendala yang diketahui:
-`scripts/explore_lifecycle.py` (A4) belum mendukung dataset `.xes.gz`, dan
-`run_11_18` milik A5 masih stub.
-
-## Kebutuhan
-
-- Python 3.11+ (divalidasi dengan Python 3.12.4)
-- `pm4py>=2.7,<3`
-- `pandas>=2.0,<4` (divalidasi dengan pandas 3.0.3)
-- `pytest>=8.0,<9` untuk pengujian
-- `PySide6-Essentials` hanya diperlukan untuk menjalankan GUI
-- File dataset BPIC17 dari 4TU.ResearchData (tidak di-commit)
-
-## Instalasi
+1. Instal Python 3.14 x64, lalu buka PowerShell dan periksa `py -3.14 --version`.
+   Unduh dari [Python untuk Windows](https://www.python.org/downloads/windows/).
+2. Buka folder yang berisi `main.py` dan jalankan perintah berikut. Versi dependensi
+   langsung tercantum di [`requirements.txt`](requirements.txt).
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
 
-## Dataset
+3. Untuk render Petri net, unduh installer x64 dari [Graphviz](https://graphviz.org/download/#windows).
+   Pilih opsi menambahkan Graphviz ke `PATH`. Jika opsi itu terlewat, tambahkan
+   folder `bin` instalasi Graphviz ke `Path` pengguna melalui pengaturan Environment Variables.
+   Buka PowerShell baru dan periksa `dot -V`.
 
-Dataset asli yang tersedia di workspace ini:
+## Impor dan pemetaan kolom (F08)
 
-```text
-datasets/BPI Challenge 2017.xes.gz
-```
+1. Buka **Dataset → Impor Dataset…** dan pilih `.xes` atau `.xes.gz`.
+2. Periksa jumlah case, event, aktivitas, atribut, rentang waktu, dan pemetaan kolom.
+   Aplikasi mendeteksi `case:concept:name`, `concept:name`, dan `time:timestamp`
+   sebagai kunci standar. Untuk log dengan kunci berbeda, pilih kolom sumber
+   pada dialog yang muncul. Kolom trace tampil dengan prefiks `case:`.
+3. Gunakan **Koreksi Pemetaan Kolom…** untuk mengubah pemetaan log aktif.
+   Penerapan yang berhasil membaca ulang file sumber dan mereset filter serta
+   hasil analisis. Jika impor atau validasi gagal, banner menjelaskan penyebabnya
+   dan dataset sebelumnya tetap aktif. Tombol **Detail** membuka informasi teknis.
+4. Gunakan **Filter** untuk menentukan log aktif. Pilihan aktivitas pada Exercise
+   berasal dari log yang dimuat. Saat aktivitas bawaan studi kasus tersedia,
+   pilihan awal mengikuti Exercise BPIC17.
 
-Lokasi alternatif yang dikenali script dan test:
+Untuk pengujian, unduh [Sepsis Cases - Event Log dari 4TU.ResearchData](https://doi.org/10.4121/uuid:915d2bfb-7e84-49ad-a286-dc35f063a460)
+dan [BPI Challenge 2017](data/README.md). Berkas dapat disimpan di `datasets/`
+atau di `data/` dengan ekstensi `.xes` atau `.xes.gz`. Lokasi BPIC17 yang dikenali
+tes regresi antara lain berikut ini.
 
 ```text
 data/BPI Challenge 2017.xes
 data/BPI Challenge 2017.xes.gz
 data/BPIC17.xes
+datasets/BPI Challenge 2017.xes.gz
 ```
 
-Folder `datasets/`, file `data/*.xes`, `data/*.xes.gz`, dan `exports/*` diabaikan
-Git. Sumber dataset dan detail versi ada di [`data/README.md`](data/README.md).
+### Kontrak log untuk modul analisis
 
-Catatan: `load_xes` A1 saat ini menerima file `.xes`. Script A2 membaca dataset
-`.xes.gz` lewat PM4Py lalu menormalkan DataFrame ke kontrak A1; modul produksi
-tetap memakai kontrak yang sama.
+`core.log_schema.ColumnMapping` menyimpan nama kolom sumber. Loader menyediakan
+kolom standar untuk analisis dan filter, menyimpan pilihan sumber di
+`df.attrs["column_mapping"]`, dan mengurutkan event berdasarkan case, timestamp
+UTC, serta urutan asal saat timestamp sama. `load_xes(path)` memakai kunci XES
+standar dan `load_mapped_xes(path, mapping)` menerima pemetaan sumber khusus.
+Untuk frame hasil impor, gunakan
+kolom standar sebagai input preprocessing dan sertakan pilihan sumber untuk
+membedakan konfigurasi pemetaan dalam metadata eksekusi.
 
-## Menjalankan analisis
-
-GUI (masih scaffold, memerlukan PySide6):
-
-```powershell
-python main.py
-```
+## Skrip pendukung Tahap 1
 
 Analisis 11.7 A-C dan artefak validasi A2:
 
 ```powershell
-py -3.12 scripts/analyze_a2_ex117_abc.py
+.\.venv\Scripts\python.exe scripts/analyze_a2_ex117_abc.py
 ```
 
 Script menulis case ID, evidence, ringkasan, dan laporan atribut ke
@@ -95,13 +74,13 @@ Script menulis case ID, evidence, ringkasan, dan laporan atribut ke
 Eksplorasi lifecycle 11.15 (A4):
 
 ```powershell
-py -3.12 scripts/explore_lifecycle.py
+.\.venv\Scripts\python.exe scripts/explore_lifecycle.py
 ```
 
 Demo progress backend A1-A4 (satu perintah):
 
 ```powershell
-py -3.12 scripts/demo_backend.py --dataset "datasets/BPI Challenge 2017.xes.gz"
+.\.venv\Scripts\python.exe scripts/demo_backend.py --dataset "data/BPIC17.xes"
 ```
 
 Script menampilkan overview, 11.7 A-E, 11.15, 11.22, bukti case, dan menulis CSV
@@ -114,17 +93,17 @@ Notebook prototipe ada di `notebooks/` dan bukan syarat menjalankan aplikasi.
 
 ```powershell
 # seluruh test, termasuk test dataset BPIC17 bertanda slow
-py -3.12 -m pytest -q
+.\.venv\Scripts\python.exe -m pytest -q
 
 # test cepat tanpa dataset penuh
-py -3.12 -m pytest -q -m "not slow"
+.\.venv\Scripts\python.exe -m pytest -q -m "not slow"
 
 # integration test dataset BPIC17
-py -3.12 -m pytest -q -m slow
+.\.venv\Scripts\python.exe -m pytest -q -m slow
 ```
 
-Test dataset akan dilewati otomatis bila file BPIC17 tidak tersedia. Test GUI
-dilewati bila PySide6 belum terpasang. Penjelasan organisasi test ada di
+Tes dataset dilewati bila file BPIC17 belum tersedia. Tes render yang memakai
+Graphviz dilewati bila `dot` belum ada di `PATH`. Penjelasan organisasi tes ada di
 [`tests/README.md`](tests/README.md).
 
 ## Struktur folder
@@ -132,11 +111,11 @@ dilewati bila PySide6 belum terpasang. Penjelasan organisasi test ada di
 ```text
 src/bpic17/
   config.py, models.py       kontrak kolom dan AnalysisResult
-  core/                      loader, overview, durations, filter contains/endpoint/complete
+  core/                      pemetaan kolom, loader, overview, durations dan filter
   analysis/                  ex_11_7_abc, ex_11_7_de, ex_11_7, ex_11_15, ex_11_18, ex_11_22
   explorer/                  detail case, pencarian, membership
   export/                    ekspor CSV ringkasan dan case
-  gui/                       scaffold PySide6 (A5)
+  gui/                       aplikasi desktop PySide6
 tests/                       unit test sintetis + integration test dataset BPIC17
 scripts/                     script analisis/validasi, terpisah dari source utama
 notebooks/                   prototipe per anggota
@@ -147,7 +126,7 @@ exports/                     artefak keluaran (diabaikan Git)
 main.py                      entry point GUI
 ```
 
-## Tim dan pembagian kerja
+## Tim dan pembagian kerja Tahap 1
 
 | Anggota | Fokus | Branch | Dokumen |
 |---|---|---|---|

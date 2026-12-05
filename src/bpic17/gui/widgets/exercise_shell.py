@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+import pandas as pd
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
+    QFormLayout,
     QHBoxLayout,
     QLabel,
     QProgressBar,
@@ -10,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from bpic17.config import ACTIVITY
 from bpic17.gui.widgets.page_header import PageHeader
 from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
@@ -18,6 +22,8 @@ from bpic17.gui.widgets.section_card import SectionCard
 class ExerciseShell(QWidget):
     """Shared page scaffold: description, parameters, run action and results."""
 
+    activities_changed = Signal()
+
     def __init__(
         self,
         title: str,
@@ -25,6 +31,7 @@ class ExerciseShell(QWidget):
         description: str,
         parameters: str,
         *,
+        activities: tuple[tuple[str, str, str], ...] = (),
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -50,6 +57,20 @@ class ExerciseShell(QWidget):
         parameter_label.setObjectName("mutedText")
         parameter_label.setWordWrap(True)
         parameter_card.add_widget(parameter_label)
+        self.activity_fields: dict[str, QComboBox] = {}
+        self._activity_defaults: dict[str, str] = {}
+        self._activity_log: pd.DataFrame | None = None
+        form = QFormLayout()
+        for key, label, default in activities:
+            combo = QComboBox(parameter_card)
+            combo.setObjectName(f"exerciseActivity_{key}")
+            combo.setPlaceholderText("Belum ada aktivitas")
+            combo.setEnabled(False)
+            combo.currentIndexChanged.connect(lambda _index: self.activities_changed.emit())
+            self.activity_fields[key] = combo
+            self._activity_defaults[key] = default
+            form.addRow(label, combo)
+        parameter_card.add_layout(form)
         layout.addWidget(parameter_card)
 
         status_row = QHBoxLayout()
@@ -77,6 +98,29 @@ class ExerciseShell(QWidget):
     def add_result(self, widget: QWidget, stretch: int = 1) -> None:
         self.results_layout.addWidget(widget, stretch)
 
+    def set_activity_log(self, df: pd.DataFrame | None) -> None:
+        if self._activity_log is df:
+            return
+        self._activity_log = df
+        values = (
+            sorted(map(str, df[ACTIVITY].dropna().unique()), key=str.casefold)
+            if df is not None and ACTIVITY in df.columns
+            else []
+        )
+        for key, combo in self.activity_fields.items():
+            with QSignalBlocker(combo):
+                combo.clear()
+                combo.addItems(values)
+                index = combo.findText(self._activity_defaults[key])
+                combo.setCurrentIndex(max(index, 0) if values else -1)
+
+    def selected_activities(self) -> dict[str, str]:
+        return {
+            key: combo.currentText()
+            for key, combo in self.activity_fields.items()
+            if combo.currentIndex() >= 0
+        }
+
     def set_status(self, text: str, level: str = "") -> None:
         self.status_label.setText(text)
         self.status_label.setProperty("role", level)
@@ -88,3 +132,5 @@ class ExerciseShell(QWidget):
     def set_running(self, running: bool, has_dataset: bool) -> None:
         self.run_button.setEnabled((not running) and has_dataset)
         self.progress_bar.setVisible(running)
+        for combo in self.activity_fields.values():
+            combo.setEnabled(not running and combo.count() > 0)

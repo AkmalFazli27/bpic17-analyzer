@@ -8,11 +8,6 @@ ORDER = "_order"
 REQUIRED_COLUMNS = [CASE_ID, ACTIVITY, TIMESTAMP]
 OPTIONAL_COLUMNS = [LIFECYCLE, RESOURCE]
 
-ACT_O_ACCEPTED = "O_Accepted"
-ACT_O_REFUSED = "O_Refused"
-ACT_O_CANCELLED = "O_Cancelled"
-ACT_W_FRAUD = "W_Assess Potential Fraud"
-
 LIFECYCLE_COMPLETE = "complete"
 
 EVIDENCE_COLUMNS = [
@@ -24,3 +19,12 @@ EVIDENCE_COLUMNS = [
     "position",
     "role",
 ]
+
+
+def __getattr__(name: str) -> str:
+    # Compatibility for the Stage 1 scripts and notebooks.
+    if name in ("ACT_O_ACCEPTED", "ACT_O_REFUSED", "ACT_O_CANCELLED", "ACT_W_FRAUD"):
+        from bpic17.analysis import bpic17_case_study
+
+        return getattr(bpic17_case_study, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -11,27 +11,27 @@ from __future__ import annotations
 import pandas as pd
 
 from bpic17 import config
+from bpic17.analysis.bpic17_case_study import ACT_W_FRAUD
 from bpic17.core.durations import mean_cycle_days
 from bpic17.core.filters import get_complete_occurrences
 from bpic17.models import AnalysisResult
 
-ACTIVITY = config.ACT_W_FRAUD
 CODE = "11.15"
-TITLE = "Case dengan minimal dua complete W_Assess Potential Fraud"
+TITLE = "Case dengan minimal dua complete {activity}"
 RULE = (
-    f"Hitung kemunculan berstatus complete aktivitas {ACTIVITY} per case; "
+    "Hitung kemunculan berstatus complete aktivitas {activity} per case; "
     "case lolos bila jumlahnya minimal 2. Satu case dihitung satu kali."
 )
 MIN_OCCURRENCES = 2
 
 
-def _activity_mask(series: pd.Series) -> pd.Series:
+def _activity_mask(series: pd.Series, activity: str) -> pd.Series:
     """Mask aktivitas target dengan normalisasi spasi dan huruf kecil."""
     return (
         series.astype("string")
         .str.strip()
         .str.casefold()
-        .eq(ACTIVITY.strip().casefold())
+        .eq(activity.strip().casefold())
         .fillna(False)
     )
 
@@ -40,11 +40,11 @@ def _empty_evidence() -> pd.DataFrame:
     return pd.DataFrame(columns=config.EVIDENCE_COLUMNS)
 
 
-def _empty_result() -> AnalysisResult:
+def _empty_result(activity: str) -> AnalysisResult:
     return AnalysisResult(
         code=CODE,
-        title=TITLE,
-        rule=RULE,
+        title=TITLE.format(activity=activity),
+        rule=RULE.format(activity=activity),
         n_cases=0,
         denominator=0,
         percentage=None,
@@ -60,7 +60,7 @@ def _empty_result() -> AnalysisResult:
         ],
         details={
             "unit": "cases",
-            "activity": ACTIVITY,
+            "activity": activity,
             "passing_threshold": MIN_OCCURRENCES,
             "complete_counts": {},
             "n_complete_events": 0,
@@ -117,6 +117,13 @@ def _complete_evidence(
 
 
 def run_11_15(df: pd.DataFrame) -> AnalysisResult:
+    """Run the exercise with the BPIC17 study case defaults."""
+    return run_11_15_for_activity(df)
+
+
+def run_11_15_for_activity(
+    df: pd.DataFrame, *, activity: str = ACT_W_FRAUD
+) -> AnalysisResult:
     """Hitung case dengan minimal dua complete occurrence aktivitas target.
 
     Complete occurrence diambil lewat ``get_complete_occurrences`` (A4), lalu
@@ -125,17 +132,17 @@ def run_11_15(df: pd.DataFrame) -> AnalysisResult:
     ``mean_cycle_days`` milik A1 dan dihitung dari trace utuh.
     """
     if df.empty:
-        return _empty_result()
+        return _empty_result(activity)
 
     marked = df.copy()
     marked["_row_id"] = range(len(marked))
 
-    complete = get_complete_occurrences(marked, ACTIVITY)
+    complete = get_complete_occurrences(marked, activity)
     complete_counts = complete.groupby(config.CASE_ID, sort=False).size()
     passing_counts = complete_counts.loc[complete_counts >= MIN_OCCURRENCES]
     passing_ids = passing_counts.index.tolist()
 
-    all_status_events = marked.loc[_activity_mask(marked[config.ACTIVITY])]
+    all_status_events = marked.loc[_activity_mask(marked[config.ACTIVITY], activity)]
     all_status_counts = all_status_events.groupby(
         config.CASE_ID,
         sort=False,
@@ -194,8 +201,8 @@ def run_11_15(df: pd.DataFrame) -> AnalysisResult:
 
     return AnalysisResult(
         code=CODE,
-        title=TITLE,
-        rule=RULE,
+        title=TITLE.format(activity=activity),
+        rule=RULE.format(activity=activity),
         n_cases=n_cases,
         denominator=denominator,
         percentage=(
@@ -207,7 +214,7 @@ def run_11_15(df: pd.DataFrame) -> AnalysisResult:
         notes=notes,
         details={
             "unit": "cases",
-            "activity": ACTIVITY,
+            "activity": activity,
             "passing_threshold": MIN_OCCURRENCES,
             "complete_counts": complete_counts.astype(int).to_dict(),
             "n_complete_events": int(len(complete)),

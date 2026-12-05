@@ -6,7 +6,8 @@ from typing import Any
 import pandas as pd
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
-from bpic17.analysis.ex_11_22 import run_11_22
+from bpic17.analysis.bpic17_case_study import ACT_O_ACCEPTED, ACT_O_CANCELLED
+from bpic17.analysis.ex_11_22 import run_11_22_for_activities
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.exercise_shell import ExerciseShell
 from bpic17.gui.widgets.result_panel import ResultPanel
@@ -29,7 +30,8 @@ class Ex1122Panel(QWidget):
         super().__init__(parent)
         self.state = state if state is not None else AppState(self)
         self._runner = runner if runner is not None else WorkerRunner(self)
-        self._analysis_fn = analysis_fn if analysis_fn is not None else run_11_22
+        self._analysis_fn = analysis_fn if analysis_fn is not None else run_11_22_for_activities
+        self._uses_activity_parameters = analysis_fn is None
 
         self._analysis_generation = 0
         self._is_running = False
@@ -55,17 +57,21 @@ class Ex1122Panel(QWidget):
     def _build_ui(self) -> None:
         self.shell = ExerciseShell(
             "Exercise 11.22",
-            "Case dengan O_Cancelled yang kemudian diikuti O_Accepted.",
-            "Mencari case yang memuat pasangan event di mana O_Cancelled "
-            "kemudian diikuti oleh O_Accepted (eventually follows). Evaluasi "
-            "dilakukan pada level case.",
-            "Tidak ada parameter tambahan. Urutan event dievaluasi pada log aktif.",
+            "Pasangan aktivitas berurutan di dalam satu case.",
+            "Cari aktivitas lanjutan yang terjadi setelah aktivitas awal dalam case yang sama. "
+            "Event lain dapat muncul di antara keduanya.",
+            "Urutan event dievaluasi pada log aktif.",
+            activities=(
+                ("before", "Aktivitas awal", ACT_O_CANCELLED),
+                ("after", "Aktivitas lanjutan", ACT_O_ACCEPTED),
+            ),
             parent=self,
         )
         self.run_button = self.shell.run_button
         self.status_label = self.shell.status_label
         self.progress_bar = self.shell.progress_bar
         self.run_button.clicked.connect(self.run_analysis)
+        self.shell.activities_changed.connect(self._on_activities_changed)
 
         self.result_panel = ResultPanel(parent=self)
         self.result_panel.setObjectName("result1122Panel")
@@ -90,7 +96,8 @@ class Ex1122Panel(QWidget):
         self.shell.set_status("Menjalankan analisis 11.22...")
         self.status_label.setToolTip("")
 
-        worker = AnalysisWorker(self._analysis_fn, df)
+        parameters = self.shell.selected_activities() if self._uses_activity_parameters else {}
+        worker = AnalysisWorker(self._analysis_fn, df, **parameters)
         self._runner.start(
             worker,
             on_finished=lambda res, gen=current_gen, target_df=df: (
@@ -135,7 +142,14 @@ class Ex1122Panel(QWidget):
         self.shell.set_status(f"Analisis gagal: {first_line}", "danger")
         self.status_label.setToolTip(error_msg)
 
+    def _on_activities_changed(self) -> None:
+        if self.state.results_for(self.EXERCISE_CODE):
+            self.state.set_results(self.EXERCISE_CODE, [])
+        self.result_panel.clear()
+        self.shell.set_status("Pilihan aktivitas berubah. Jalankan analisis untuk memperbarui hasil.")
+
     def _on_dataset_changed(self) -> None:
+        self.shell.set_activity_log(self.state.raw_df)
         self._analysis_generation += 1
         self._analyzing_df = None
         self._last_error = ""

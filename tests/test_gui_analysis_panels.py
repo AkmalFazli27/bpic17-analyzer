@@ -96,6 +96,34 @@ def test_ex_11_7_panel_empty_log(qt_app):
     assert len(state.results_for("11.7")) == 5
 
 
+def test_exercise_activity_choices_change_analysis_on_generic_log(qt_app):
+    state = AppState()
+    panel = Ex1122Panel(state)
+    df = make_log(
+        [
+            {"case": "C1", "activity": "Masuk", "timestamp": "2020-01-01"},
+            {"case": "C1", "activity": "Selesai", "timestamp": "2020-01-02"},
+            {"case": "C2", "activity": "Selesai", "timestamp": "2020-01-01"},
+        ]
+    )
+    state.set_dataset(df, _log_info(df))
+    before = panel.shell.activity_fields["before"]
+    after = panel.shell.activity_fields["after"]
+    assert [before.itemText(index) for index in range(before.count())] == ["Masuk", "Selesai"]
+    after.setCurrentText("Selesai")
+    panel.run_button.click()
+    assert wait_until(qt_app, panel.runner, lambda: not panel.is_running)
+    assert state.results_for("11.22")[0].case_ids == ["C1"]
+
+    before.setCurrentText("Selesai")
+    after.setCurrentText("Masuk")
+    assert state.results_for("11.22") == []
+    panel.run_button.click()
+    assert wait_until(qt_app, panel.runner, lambda: not panel.is_running)
+    assert state.results_for("11.22")[0].case_ids == []
+    panel.close()
+
+
 def test_ex_11_7_panel_worker_error(qt_app):
     state = AppState()
     runner = WorkerRunner()
