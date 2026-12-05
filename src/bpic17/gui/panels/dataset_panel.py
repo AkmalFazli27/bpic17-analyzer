@@ -5,11 +5,10 @@ from pathlib import Path
 import pandas as pd
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QAbstractItemView,
+    QDialog,
     QFileDialog,
     QGridLayout,
     QHBoxLayout,
-    QHeaderView,
     QLabel,
     QLineEdit,
     QPlainTextEdit,
@@ -21,8 +20,10 @@ from PySide6.QtWidgets import (
 )
 
 from bpic17 import config
+from bpic17.core.log_schema import ColumnMapping, ColumnMappingError
 from bpic17.gui import dataset_io
 from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.gui.widgets.column_mapping_dialog import ColumnMappingDialog
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
 from bpic17.gui.widgets.table_utils import configure_table
 from bpic17.gui.widgets.empty_state import EmptyState
@@ -48,6 +49,7 @@ class DatasetPanel(QWidget):
         self._last_warnings: list[str] = []
         self._last_error: str = ""
         self._import_generation = 0
+        self._active_source: Path | None = None
         self._attributes_frame = pd.DataFrame(columns=["Atribut", "Tipe"])
 
         self._build_ui()
@@ -186,6 +188,16 @@ class DatasetPanel(QWidget):
         self.status_value.setWordWrap(True)
         self.info_group.add_widget(self.status_value)
 
+        self.mapping_value = QLabel("-", self.info_group)
+        self.mapping_value.setObjectName("datasetMappingValue")
+        self.mapping_value.setTextFormat(Qt.TextFormat.PlainText)
+        self.mapping_value.setWordWrap(True)
+        self.info_group.add_widget(self.mapping_value)
+
+        self.mapping_button = QPushButton("Koreksi Pemetaan Kolom...", self.info_group)
+        self.mapping_button.clicked.connect(self.edit_column_mapping)
+        self.info_group.add_widget(self.mapping_button)
+
         self.attributes_list_label = QLabel("-", self.info_group)
         self.attributes_list_label.setObjectName("captionText")
         self.attributes_list_label.setWordWrap(True)
@@ -255,26 +267,29 @@ class DatasetPanel(QWidget):
             self._append_message("Import sedang berjalan.")
             return
 
-        source = str(path)
+        source = Path(path).absolute()
+        self._import_generation += 1
+        self._start_import(self._import_generation, source)
+
+    def _start_import(
+        self, generation: int, source: Path, mapping: ColumnMapping | None = None
+    ) -> None:
         self._last_warnings = []
         self._last_error = ""
         self._clear_messages()
         self.banner.clear()
         self.progress_bar.setValue(0)
 
-        self.state.clear_dataset()
         self.state.set_dataset_status(
             DatasetStatus.LOADING,
-            f"Memuat {Path(source).name}...",
+            f"Memuat {source.name}...",
         )
 
-        self._import_generation += 1
-        generation = self._import_generation
-        worker = AnalysisWorker(dataset_io.load_dataset_file, source)
+        worker = AnalysisWorker(dataset_io.import_dataset, str(source), mapping)
         self._runner.start(
             worker,
-            on_finished=lambda result, current=generation: self._on_loaded(current, result),
-            on_error=lambda message, current=generation: self._on_error(current, message),
+            on_finished=lambda result: self._on_loaded(generation, source, result),
+            on_error=lambda message: self._on_error(generation, source, message),
             on_progress=lambda value, current=generation: self._on_progress(current, value),
             on_warning=lambda message, current=generation: self._on_warning(current, message),
         )
@@ -295,37 +310,43 @@ class DatasetPanel(QWidget):
         self.banner.set_level("warning")
         self.banner.set_message(f"Peringatan saat memuat: {message}")
 
-    def _on_error(self, generation: int, message: str) -> None:
+    def _finish_unsuccessful(self, message: str, *, cancelled: bool = False) -> str:
+        if self.state.log_info is not None:
+            message += f" Dataset aktif tetap {self.state.log_info.file_name}."
+            status = DatasetStatus.READY
+        else:
+            status = DatasetStatus.EMPTY if cancelled else DatasetStatus.ERROR
+        self.state.set_dataset_status(status, message)
+        return message
+
+    def _on_error(self, generation: int, source: Path, message: str) -> None:
         if not self._is_current(generation):
             return
         self._last_error = message
         lines = message.strip().splitlines()
-        last_line = lines[-1] if lines else "Terjadi kesalahan."
-        self._append_message(f"Error:\n{message}")
-        self.state.clear_dataset()
-        self.state.set_dataset_status(
-            DatasetStatus.ERROR,
-            f"Gagal memuat dataset: {last_line}",
+        reason = lines[-1].partition(": ")[2] if lines else ""
+        summary = self._finish_unsuccessful(
+            f"Gagal memuat {source.name}. {reason or 'Terjadi kesalahan saat mengimpor log.'}"
         )
         self.banner.set_level("danger")
-        self.banner.set_message(
-            f"Gagal memuat dataset. {last_line}",
-            details=message,
-        )
-        self.progress_bar.setVisible(False)
+        self.banner.set_message(summary, details=message)
 
-    def _on_loaded(self, generation: int, result: object) -> None:
+    def _on_loaded(self, generation: int, source: Path, result: object) -> None:
         if not self._is_current(generation):
             return
+        if isinstance(result, ColumnMappingError):
+            self._show_mapping_dialog(generation, source, result.columns, result.mapping, str(result))
+            return
         if not isinstance(result, tuple) or len(result) != 2:
-            self._on_error(generation, "Hasil import dataset tidak valid.")
+            self._on_error(generation, source, "ValueError: Hasil impor dataset tidak valid.")
             return
 
         df, info = result
         if not isinstance(df, pd.DataFrame) or not isinstance(info, LogInfo):
-            self._on_error(generation, "Hasil import dataset tidak valid.")
+            self._on_error(generation, source, "ValueError: Hasil impor dataset tidak valid.")
             return
 
+        self._active_source = source
         self.progress_bar.setValue(100)
         self.state.set_dataset(
             df,
@@ -336,6 +357,50 @@ class DatasetPanel(QWidget):
         self.banner.set_message(
             f"Dataset {info.file_name} berhasil dimuat. Lanjut ke Overview."
         )
+
+    def edit_column_mapping(self) -> None:
+        df = self.state.raw_df
+        info = self.state.log_info
+        if (
+            df is None or info is None or self._active_source is None
+            or not self.mapping_button.isEnabled()
+        ):
+            return
+        self._import_generation += 1
+        self._show_mapping_dialog(
+            self._import_generation,
+            self._active_source,
+            tuple(info.attributes),
+            df.attrs["column_mapping"],
+            "Pilih kolom sumber untuk setiap peran. Menerapkan perubahan akan mereset filter dan hasil analisis.",
+        )
+
+    def _show_mapping_dialog(
+        self,
+        generation: int,
+        source: Path,
+        columns: tuple[str, ...],
+        mapping: ColumnMapping,
+        message: str,
+    ) -> None:
+        dialog = ColumnMappingDialog(columns, mapping, message, self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        was_loading = self.state.dataset_status is DatasetStatus.LOADING
+        self.progress_bar.hide()
+
+        def finish(result: int) -> None:
+            if not self._is_current(generation):
+                return
+            if result == QDialog.DialogCode.Accepted:
+                if was_loading or dialog.mapping != mapping:
+                    self._start_import(generation, source, dialog.mapping)
+            elif was_loading:
+                summary = self._finish_unsuccessful("Pemetaan kolom dibatalkan.", cancelled=True)
+                self.banner.set_level("info")
+                self.banner.set_message(summary)
+
+        dialog.finished.connect(finish)
+        dialog.open()
 
     def _refresh_from_state(self) -> None:
         info = self.state.log_info
@@ -361,6 +426,13 @@ class DatasetPanel(QWidget):
         self.time_range_value.setToolTip(time_tooltip)
         self._range_card.setToolTip(time_tooltip)
 
+        mapping = df.attrs.get("column_mapping", ColumnMapping()) if df is not None else None
+        self.mapping_value.setText(
+            f"Case ID · {mapping.case_id}\nAktivitas · {mapping.activity}\nTimestamp · {mapping.timestamp}"
+            if mapping is not None
+            else "-"
+        )
+
         if has_info and info.attributes:
             sample_attrs = ", ".join(info.attributes[:8])
             if len(info.attributes) > 8:
@@ -381,6 +453,10 @@ class DatasetPanel(QWidget):
         loading = self.state.dataset_status is DatasetStatus.LOADING
         self.progress_bar.setVisible(loading)
         self.import_button.setEnabled(not loading)
+        self.mapping_button.setEnabled(
+            not loading and self._active_source is not None and df is not None
+            and "column_mapping" in df.attrs
+        )
         if loading and self.progress_bar.value() == 100:
             self.progress_bar.setValue(0)
 
@@ -402,7 +478,7 @@ class DatasetPanel(QWidget):
             f"{t_min.day} {t_min.strftime('%b')} {t_min.year} \u2013 "
             f"{t_max.day} {t_max.strftime('%b')} {t_max.year}"
         )
-        full = f"{t_min.strftime('%Y-%m-%d %H:%M:%S')} \u2013 {t_max.strftime('%Y-%m-%d %H:%M:%S')}"
+        full = f"{t_min:%Y-%m-%d %H:%M:%S} \u2013 {t_max:%Y-%m-%d %H:%M:%S} (UTC)"
         return short, full
 
     def _refresh_attribute_table(
@@ -415,7 +491,12 @@ class DatasetPanel(QWidget):
         else:
             types: dict[str, str] = {}
             if df is not None:
-                types = {str(col): str(dtype) for col, dtype in df.dtypes.items()}
+                aliases = df.attrs.get("source_attribute_aliases", {})
+                dtypes = df.dtypes
+                types = {
+                    column: str(dtypes.get(aliases.get(column, column), "-"))
+                    for column in info.attributes
+                }
             self._attributes_frame = pd.DataFrame(
                 {
                     "Atribut": list(info.attributes),

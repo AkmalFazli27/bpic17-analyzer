@@ -5,6 +5,7 @@ import math
 import pandas as pd
 
 from bpic17 import config
+from bpic17.analysis.bpic17_case_study import ACT_O_ACCEPTED
 from bpic17.core.durations import mean_cycle_days
 from bpic17.core.filters_contains import filter_contains
 from bpic17.models import AnalysisResult
@@ -86,6 +87,13 @@ def _trigger_evidence(
 
 
 def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
+    """Run the exercise with the BPIC17 study case defaults."""
+    return run_abc_for_activity(df)
+
+
+def run_abc_for_activity(
+    df: pd.DataFrame, *, accepted: str = ACT_O_ACCEPTED
+) -> list[AnalysisResult]:
     """Jawab Exercise 11.7 A, B, dan C dari log aktif.
 
     A menghitung Case ID unik, B menghitung rata-rata cycle time seluruh case,
@@ -149,7 +157,7 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
         details={"unit": "days"},
     )
 
-    accepted_case_ids = filter_contains(df, config.ACT_O_ACCEPTED)
+    accepted_case_ids = filter_contains(df, accepted)
     accepted_count = len(accepted_case_ids)
     mean_accepted_days = (
         _mean_or_none(df, accepted_case_ids) if accepted_case_ids else None
@@ -158,22 +166,22 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
     evidence_c = _trigger_evidence(
         df,
         accepted_case_ids,
-        config.ACT_O_ACCEPTED,
+        accepted,
     )
 
     notes_c = [
         (
-            f"Case dengan beberapa event {config.ACT_O_ACCEPTED} tetap "
+            f"Case dengan beberapa event {accepted} tetap "
             "dihitung satu kali."
         ),
         (
             "Cycle time dihitung dari seluruh event dalam case, bukan "
-            f"hanya event {config.ACT_O_ACCEPTED}."
+            f"hanya event {accepted}."
         ),
         "Denominator adalah seluruh case pada log aktif.",
         (
             "Evidence memuat semua event "
-            f"{config.ACT_O_ACCEPTED} pada case terpilih dengan "
+            f"{accepted} pada case terpilih dengan "
             "role='trigger'."
         ),
     ]
@@ -185,10 +193,10 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
 
     result_c = AnalysisResult(
         code="11.7-C",
-        title="Case dengan O_Accepted",
+        title=f"Case dengan {accepted}",
         rule=(
             f"Pilih case yang memiliki minimal satu event "
-            f"{config.ACT_O_ACCEPTED}; hitung jumlah case dan rata-rata cycle "
+            f"{accepted}; hitung jumlah case dan rata-rata cycle "
             "time dari trace utuh."
         ),
         n_cases=accepted_count,
@@ -202,7 +210,7 @@ def run_abc(df: pd.DataFrame) -> list[AnalysisResult]:
         notes=notes_c,
         details={
             "unit": "days",
-            "trigger_activity": config.ACT_O_ACCEPTED,
+            "trigger_activity": accepted,
             "n_trigger_events": int(len(evidence_c)),
         },
     )

@@ -1,7 +1,7 @@
 """Exercise 11.18: complete occurrence oleh resource yang sama.
 
-Aturan soal memakai kemunculan berstatus ``complete`` aktivitas
-``W_Assess Potential Fraud``. Case lolos bila ada satu resource yang menangani
+Aturan soal memakai kemunculan berstatus ``complete`` dari aktivitas terpilih.
+Case lolos bila ada satu resource yang menangani
 minimal dua complete occurrence pada case tersebut. Resource kosong (``None``,
 ``NaN``, string kosong, atau whitespace) tidak pernah dianggap resource yang
 sama. Satu case dihitung satu kali walau beberapa resource memenuhi syarat.
@@ -12,15 +12,15 @@ from __future__ import annotations
 import pandas as pd
 
 from bpic17 import config
+from bpic17.analysis.bpic17_case_study import ACT_W_FRAUD
 from bpic17.core.durations import mean_cycle_days
 from bpic17.core.filters import get_complete_occurrences
 from bpic17.models import AnalysisResult
 
-ACTIVITY = config.ACT_W_FRAUD
 CODE = "11.18"
-TITLE = "Case dengan minimal dua complete W_Assess Potential Fraud oleh resource sama"
+TITLE = "Case dengan minimal dua complete {activity} oleh resource sama"
 RULE = (
-    f"Hitung kemunculan berstatus complete aktivitas {ACTIVITY} per "
+    "Hitung kemunculan berstatus complete aktivitas {activity} per "
     "kombinasi case dan resource; case lolos bila ada resource dengan jumlah "
     "minimal 2. Resource kosong tidak dianggap sebagai resource. Satu case "
     "dihitung satu kali."
@@ -36,11 +36,11 @@ def _empty_evidence() -> pd.DataFrame:
     return pd.DataFrame(columns=config.EVIDENCE_COLUMNS)
 
 
-def _empty_result() -> AnalysisResult:
+def _empty_result(activity: str) -> AnalysisResult:
     return AnalysisResult(
         code=CODE,
-        title=TITLE,
-        rule=RULE,
+        title=TITLE.format(activity=activity),
+        rule=RULE.format(activity=activity),
         n_cases=0,
         denominator=0,
         percentage=None,
@@ -53,7 +53,7 @@ def _empty_result() -> AnalysisResult:
         ],
         details={
             "unit": "cases",
-            "activity": ACTIVITY,
+            "activity": activity,
             "passing_threshold": MIN_OCCURRENCES,
             "resource_counts": {},
             "n_complete_events": 0,
@@ -116,6 +116,13 @@ def _complete_evidence(
 
 
 def run_11_18(df: pd.DataFrame) -> AnalysisResult:
+    """Run the exercise with the BPIC17 study case defaults."""
+    return run_11_18_for_activity(df)
+
+
+def run_11_18_for_activity(
+    df: pd.DataFrame, *, activity: str = ACT_W_FRAUD
+) -> AnalysisResult:
     """Hitung case dengan >= 2 complete occurrence oleh resource yang sama.
 
     Complete occurrence diambil lewat ``get_complete_occurrences`` (A4), lalu
@@ -124,7 +131,7 @@ def run_11_18(df: pd.DataFrame) -> AnalysisResult:
     didelegasikan ke ``mean_cycle_days`` milik A1 dan dihitung dari trace utuh.
     """
     if df.empty:
-        return _empty_result()
+        return _empty_result(activity)
 
     required = [config.CASE_ID, config.ACTIVITY, config.TIMESTAMP]
     missing = [column for column in required if column not in df.columns]
@@ -134,7 +141,7 @@ def run_11_18(df: pd.DataFrame) -> AnalysisResult:
     marked = df.copy()
     marked["_row_id"] = range(len(marked))
 
-    complete = get_complete_occurrences(marked, ACTIVITY)
+    complete = get_complete_occurrences(marked, activity)
     normalized = _resource_series(complete)
     valid_mask = normalized.notna() & normalized.ne("").fillna(False)
 
@@ -213,10 +220,6 @@ def run_11_18(df: pd.DataFrame) -> AnalysisResult:
             "resource) yang memenuhi ambang minimal 2, dengan role='complete' "
             "dan posisi pada trace utuh."
         ),
-        (
-            "Acuan BPIC17: 3 case complete-only; Disco melaporkan 8 case "
-            "karena ikut menghitung lifecycle non-complete."
-        ),
     ]
 
     if config.LIFECYCLE not in df.columns:
@@ -228,8 +231,8 @@ def run_11_18(df: pd.DataFrame) -> AnalysisResult:
 
     return AnalysisResult(
         code=CODE,
-        title=TITLE,
-        rule=RULE,
+        title=TITLE.format(activity=activity),
+        rule=RULE.format(activity=activity),
         n_cases=n_cases,
         denominator=denominator,
         percentage=(
@@ -241,7 +244,7 @@ def run_11_18(df: pd.DataFrame) -> AnalysisResult:
         notes=notes,
         details={
             "unit": "cases",
-            "activity": ACTIVITY,
+            "activity": activity,
             "passing_threshold": MIN_OCCURRENCES,
             "resource_counts": resource_counts,
             "n_complete_events": int(len(complete)),

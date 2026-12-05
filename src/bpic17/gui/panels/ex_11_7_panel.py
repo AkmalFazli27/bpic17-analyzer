@@ -6,7 +6,8 @@ from typing import Any
 import pandas as pd
 from PySide6.QtWidgets import QTabWidget, QWidget
 
-from bpic17.analysis.ex_11_7 import run_11_7
+from bpic17.analysis.bpic17_case_study import ACT_O_ACCEPTED, ACT_O_CANCELLED, ACT_O_REFUSED
+from bpic17.analysis.ex_11_7 import run_11_7_for_activities
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.exercise_shell import ExerciseShell
 from bpic17.gui.widgets.result_panel import ResultPanel
@@ -37,7 +38,8 @@ class Ex117Panel(QWidget):
         super().__init__(parent)
         self.state = state if state is not None else AppState(self)
         self._runner = runner if runner is not None else WorkerRunner(self)
-        self._analysis_fn = analysis_fn if analysis_fn is not None else run_11_7
+        self._analysis_fn = analysis_fn if analysis_fn is not None else run_11_7_for_activities
+        self._uses_activity_parameters = analysis_fn is None
 
         self._analysis_generation = 0
         self._is_running = False
@@ -63,18 +65,22 @@ class Ex117Panel(QWidget):
     def _build_ui(self) -> None:
         self.shell = ExerciseShell(
             "Exercise 11.7",
-            "Total case, cycle time, accepted, refused, dan cancelled.",
-            "Analisis komprehensif 11.7 A-E: jumlah case, rata-rata cycle time, "
-            "case dengan O_Accepted, case dengan O_Refused, dan case yang "
-            "berakhir dengan O_Cancelled. Hasil dihitung dari log aktif.",
-            "Tidak ada parameter tambahan. Analisis memakai event log yang "
-            "sedang aktif, termasuk hasil filter bila ada.",
+            "Jumlah case, cycle time, serta filter aktivitas dan akhir trace.",
+            "A dan B menghitung jumlah dan rata-rata cycle time. C dan D mencari case "
+            "yang memuat aktivitas pilihan. E memeriksa aktivitas terakhir.",
+            "Hasil dihitung dari log aktif, termasuk filter yang diterapkan.",
+            activities=(
+                ("accepted", "11.7 C · Aktivitas yang muncul", ACT_O_ACCEPTED),
+                ("refused", "11.7 D · Aktivitas yang muncul", ACT_O_REFUSED),
+                ("cancelled", "11.7 E · Aktivitas terakhir", ACT_O_CANCELLED),
+            ),
             parent=self,
         )
         self.run_button = self.shell.run_button
         self.status_label = self.shell.status_label
         self.progress_bar = self.shell.progress_bar
         self.run_button.clicked.connect(self.run_analysis)
+        self.shell.activities_changed.connect(self._on_activities_changed)
 
         self.tabs = QTabWidget(self)
         self.tabs.setObjectName("tabs117")
@@ -110,7 +116,8 @@ class Ex117Panel(QWidget):
         self.shell.set_status("Menjalankan analisis 11.7 A-E...")
         self.status_label.setToolTip("")
 
-        worker = AnalysisWorker(self._analysis_fn, df)
+        parameters = self.shell.selected_activities() if self._uses_activity_parameters else {}
+        worker = AnalysisWorker(self._analysis_fn, df, **parameters)
         self._runner.start(
             worker,
             on_finished=lambda res, gen=current_gen, target_df=df: (
@@ -173,7 +180,14 @@ class Ex117Panel(QWidget):
         for panel in self.result_panels.values():
             panel.clear()
 
+    def _on_activities_changed(self) -> None:
+        if self.state.results_for(self.EXERCISE_CODE):
+            self.state.set_results(self.EXERCISE_CODE, [])
+        self._clear_results()
+        self.shell.set_status("Pilihan aktivitas berubah. Jalankan analisis untuk memperbarui hasil.")
+
     def _on_dataset_changed(self) -> None:
+        self.shell.set_activity_log(self.state.raw_df)
         self._analysis_generation += 1
         self._analyzing_df = None
         self._last_error = ""

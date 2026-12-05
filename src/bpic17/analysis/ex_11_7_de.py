@@ -3,6 +3,7 @@ from __future__ import annotations
 import pandas as pd
 
 from bpic17 import config
+from bpic17.analysis.bpic17_case_study import ACT_O_CANCELLED, ACT_O_REFUSED
 from bpic17.core.durations import mean_cycle_days
 from bpic17.core.filters_contains import filter_contains
 from bpic17.core.filters_endpoint import filter_endpoint
@@ -86,6 +87,13 @@ def _mean_days(
 
 
 def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
+    """Run the exercise with the BPIC17 study case defaults."""
+    return run_de_for_activities(df)
+
+
+def run_de_for_activities(
+    df: pd.DataFrame, *, refused: str = ACT_O_REFUSED, cancelled: str = ACT_O_CANCELLED
+) -> list[AnalysisResult]:
     """Jawab Exercise 11.7 D dan E dari log aktif.
 
     D memilih case yang memuat minimal satu ``O_Refused``. E memilih case yang
@@ -97,8 +105,8 @@ def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
     )
     total_cases = len(all_case_ids)
 
-    refused_case_ids = filter_contains(df, config.ACT_O_REFUSED)
-    cancelled_case_ids = filter_endpoint(df, config.ACT_O_CANCELLED)
+    refused_case_ids = filter_contains(df, refused)
+    cancelled_case_ids = filter_endpoint(df, cancelled)
 
     refused_count = len(refused_case_ids)
     cancelled_count = len(cancelled_case_ids)
@@ -106,21 +114,21 @@ def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
     refused_evidence = _trigger_evidence(
         df,
         refused_case_ids,
-        config.ACT_O_REFUSED,
+        refused,
     )
     cancelled_evidence = _trigger_evidence(
         df,
         cancelled_case_ids,
-        config.ACT_O_CANCELLED,
+        cancelled,
         last_only=True,
     )
 
     result_d = AnalysisResult(
         code="11.7-D",
-        title="Case dengan O_Refused (unsuccessful)",
+        title=f"Case dengan {refused}",
         rule=(
             f"Pilih case yang memuat minimal satu event "
-            f"{config.ACT_O_REFUSED}; hitung jumlah case dan rata-rata "
+            f"{refused}; hitung jumlah case dan rata-rata "
             "cycle time dari trace utuh."
         ),
         n_cases=refused_count,
@@ -133,36 +141,35 @@ def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
         evidence=refused_evidence,
         notes=[
             (
-                "Case dengan O_Refused dan O_Accepted dapat lolos filter C "
-                "dan D; keduanya tidak dipaksa saling eksklusif."
+                "Aturan C dan D dapat dipenuhi sekaligus karena keduanya tidak eksklusif."
             ),
             (
-                f"Case dengan beberapa event {config.ACT_O_REFUSED} tetap "
+                f"Case dengan beberapa event {refused} tetap "
                 "dihitung satu kali."
             ),
             (
                 "Cycle time dihitung dari seluruh event dalam case, bukan "
-                f"hanya event {config.ACT_O_REFUSED}."
+                f"hanya event {refused}."
             ),
             "Denominator adalah seluruh case pada log aktif.",
             (
                 "Evidence memuat semua event "
-                f"{config.ACT_O_REFUSED} pada case terpilih dengan "
+                f"{refused} pada case terpilih dengan "
                 "role='trigger'."
             ),
         ],
         details={
             "unit": "days",
-            "trigger_activity": config.ACT_O_REFUSED,
+            "trigger_activity": refused,
             "n_trigger_events": int(len(refused_evidence)),
         },
     )
 
     result_e = AnalysisResult(
         code="11.7-E",
-        title="Case yang berakhir O_Cancelled (canceled)",
+        title=f"Case yang berakhir dengan {cancelled}",
         rule=(
-            f"Pilih case yang event terakhirnya {config.ACT_O_CANCELLED}; "
+            f"Pilih case yang event terakhirnya {cancelled}; "
             "hitung jumlah case dan rata-rata cycle time dari trace utuh."
         ),
         n_cases=cancelled_count,
@@ -176,11 +183,10 @@ def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
         notes=[
             (
                 "E memeriksa event terakhir pada trace, bukan keberadaan "
-                f"{config.ACT_O_CANCELLED} di mana pun."
+                f"{cancelled} di mana pun."
             ),
             (
-                f"{config.ACT_O_CANCELLED} di tengah trace yang diikuti "
-                "event lain tidak dihitung canceled."
+                f"{cancelled} di tengah trace belum memenuhi aturan E."
             ),
             "Satu case dihitung satu kali.",
             (
@@ -190,12 +196,12 @@ def run_de(df: pd.DataFrame) -> list[AnalysisResult]:
             "Denominator adalah seluruh case pada log aktif.",
             (
                 "Evidence memuat event terakhir "
-                f"{config.ACT_O_CANCELLED} per case dengan role='trigger'."
+                f"{cancelled} per case dengan role='trigger'."
             ),
         ],
         details={
             "unit": "days",
-            "trigger_activity": config.ACT_O_CANCELLED,
+            "trigger_activity": cancelled,
             "n_trigger_events": int(len(cancelled_evidence)),
         },
     )

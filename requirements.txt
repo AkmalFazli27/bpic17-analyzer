@@ -1,5 +1,4 @@
-# Pin exact versions after the first clean install on the demo machine.
-pm4py>=2.7,<3
-pandas>=2.0,<4
-PySide6-Essentials>=6.6,<7
-pytest>=8.0,<9
+pm4py==2.7.23.13
+pandas==2.3.3
+PySide6-Essentials==6.12.0
+pytest==8.4.2

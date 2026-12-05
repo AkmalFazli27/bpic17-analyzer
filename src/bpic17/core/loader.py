@@ -4,11 +4,26 @@ from pathlib import Path
 
 import pandas as pd
 
-from bpic17.config import CASE_ID, OPTIONAL_COLUMNS, ORDER, REQUIRED_COLUMNS, TIMESTAMP
+from bpic17.config import (
+    ACTIVITY,
+    CASE_ID,
+    OPTIONAL_COLUMNS,
+    ORDER,
+    REQUIRED_COLUMNS,
+    TIMESTAMP,
+)
+from bpic17.core.log_schema import ColumnMapping, ColumnMappingError
 from bpic17.models import LogInfo, ValidationReport
 
 
 def load_xes(path: str, progress_cb=None) -> tuple[pd.DataFrame, LogInfo]:
+    """Load XES using the standard XES keys."""
+    return load_mapped_xes(path, ColumnMapping(), progress_cb=progress_cb)
+
+
+def load_mapped_xes(
+    path: str, mapping: ColumnMapping, progress_cb=None
+) -> tuple[pd.DataFrame, LogInfo]:
     """Read an XES file into the project's stable, tabular log contract.
 
     ``_order`` is assigned before sorting so events with equal timestamps keep
@@ -30,29 +45,55 @@ def load_xes(path: str, progress_cb=None) -> tuple[pd.DataFrame, LogInfo]:
             "PM4Py belum terpasang. Jalankan: pip install -r requirements.txt"
         ) from exc
 
-    log = pm4py.read_xes(str(source))
-    if isinstance(log, pd.DataFrame):
-        df = log.copy()
-    else:
-        df = pm4py.convert_to_dataframe(log)
+    try:
+        log = pm4py.read_xes(str(source), variant="iterparse", show_progress_bar=False)
+        raw = log if isinstance(log, pd.DataFrame) else pm4py.convert_to_dataframe(log)
+    except Exception as exc:
+        raise ValueError("Isi berkas tidak dapat dibaca sebagai log XES.") from exc
+    if raw.empty:
+        raise ValueError("Log XES kosong. Berkas harus memuat setidaknya satu event.")
 
-    df[ORDER] = range(len(df))
-    if TIMESTAMP in df.columns:
-        df[TIMESTAMP] = pd.to_datetime(
-            df[TIMESTAMP], errors="coerce", utc=True, format="mixed"
-        )
+    source_columns = tuple(raw.columns)
+    try:
+        mapping.validate(raw.columns)
+    except ValueError as exc:
+        raise ColumnMappingError(str(exc), source_columns, mapping) from exc
 
+    df = raw.copy()
+    aliases = {}
+    overwritten = [target for target, original in mapping.items() if target != original]
+    for target in [*overwritten, ORDER]:
+        if target not in raw.columns:
+            continue
+        # Keep source attributes when a canonical key would otherwise replace them.
+        backup = f"source:{target}"
+        while backup in df.columns:
+            backup = f"source:{backup}"
+        df[backup] = raw[target]
+        aliases[target] = backup
+    for target, original in mapping.items():
+        df[target] = raw[original]
+
+    timestamps = df[TIMESTAMP]
+    if pd.api.types.is_numeric_dtype(timestamps.dtype):
+        timestamps = timestamps.astype("string")
+    df[TIMESTAMP] = pd.to_datetime(timestamps, errors="coerce", utc=True, format="mixed")
     report = validate_log(df)
     if not report.is_valid:
-        raise ValueError("Log XES tidak valid: " + "; ".join(report.errors))
+        raise ColumnMappingError(" ".join(report.errors), source_columns, mapping)
 
+    df[CASE_ID] = df[CASE_ID].astype("string")
+    df[ACTIVITY] = df[ACTIVITY].astype("string")
+    df[ORDER] = range(len(df))
     df = df.sort_values([CASE_ID, TIMESTAMP, ORDER], kind="stable").reset_index(drop=True)
+    df.attrs["column_mapping"] = mapping
+    df.attrs["source_attribute_aliases"] = aliases
     info = LogInfo(
         file_name=source.name,
         status="valid",
         n_cases=int(df[CASE_ID].nunique(dropna=True)),
         n_events=len(df),
-        attributes=list(df.columns),
+        attributes=list(source_columns),
     )
     if progress_cb is not None:
         progress_cb(100)
@@ -70,6 +111,13 @@ def validate_log(df: pd.DataFrame) -> ValidationReport:
     warnings = [
         f"Kolom opsional tidak ditemukan: {column}" for column in missing_optional
     ]
+
+    for column in (CASE_ID, ACTIVITY):
+        if column in df.columns:
+            values = df[column].astype("string")
+            empty_count = int((values.isna() | values.str.strip().eq("")).sum())
+            if empty_count:
+                errors.append(f"Terdapat {empty_count} nilai kosong pada {column}.")
 
     if TIMESTAMP in df.columns:
         timestamps = pd.to_datetime(

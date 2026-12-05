@@ -178,7 +178,7 @@ def test_dataset_panel_ignores_stale_import_result(qt_app, monkeypatch):
     panel.close()
 
 
-def test_dataset_panel_error_clears_previous_dataset(qt_app, monkeypatch):
+def test_dataset_panel_error_preserves_previous_dataset(qt_app, monkeypatch):
     state = AppState()
     runner = WorkerRunner()
     panel = DatasetPanel(state, runner)
@@ -187,6 +187,8 @@ def test_dataset_panel_error_clears_previous_dataset(qt_app, monkeypatch):
     df = _sample_log()
     info = _log_info(df)
     state.set_dataset(df, info)
+    previous = _result()
+    state.set_results("11.18", previous)
 
     def failing_loader(path, progress_cb=None):
         raise ValueError("file rusak")
@@ -198,17 +200,19 @@ def test_dataset_panel_error_clears_previous_dataset(qt_app, monkeypatch):
     assert wait_until(
         qt_app,
         runner,
-        lambda: state.dataset_status is DatasetStatus.ERROR,
+        lambda: state.dataset_status is DatasetStatus.READY,
     )
 
-    assert state.df is None
-    assert state.log_info is None
+    assert state.df is df
+    assert state.log_info is info
     assert state.overview is None
-    assert state.results_by_code == {}
+    assert state.results_for("11.18") == [previous]
     assert "file rusak" in panel.last_error
     assert "Traceback" in panel.last_error
-    assert "file rusak" in panel.message_view.toPlainText()
+    assert "file rusak" in panel.banner.message_label.text()
+    assert "tetap sample.xes" in panel.banner.message_label.text()
+    assert panel.banner.detail_edit.isHidden()
     assert panel.import_button.isEnabled()
     assert panel.progress_bar.isHidden()
-    assert panel.file_value.text() == "-"
+    assert panel.file_value.text() == "sample.xes"
     panel.close()

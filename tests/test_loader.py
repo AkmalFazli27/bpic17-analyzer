@@ -38,7 +38,7 @@ def test_load_xes_adds_order_sorts_and_reports_progress(monkeypatch):
     import pm4py
 
     monkeypatch.setattr(Path, "is_file", lambda _: True)
-    monkeypatch.setattr(pm4py, "read_xes", lambda _: raw)
+    monkeypatch.setattr(pm4py, "read_xes", lambda _, **options: raw)
     progress = []
     df, info = load_xes("sample.xes", progress.append)
 
@@ -58,7 +58,7 @@ def test_load_xes_preserves_source_order_for_equal_timestamps(monkeypatch):
     import pm4py
 
     monkeypatch.setattr(Path, "is_file", lambda _: True)
-    monkeypatch.setattr(pm4py, "read_xes", lambda _: raw)
+    monkeypatch.setattr(pm4py, "read_xes", lambda _, **options: raw)
 
     df, _ = load_xes("ties.xes")
 
