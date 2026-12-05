@@ -136,3 +136,73 @@ pembulatan acuan satu desimal; jumlah A dan C sama persis.
 - Tidak ada PR.
 - Fokus review: kontrak `filter_contains`, konsistensi evidence C, penggunaan
   helper durasi A1, dan integrasi `run_11_7` dengan `run_de` A3.
+
+## Tahap 2 — Process Discovery (F09)
+
+Peran tambahan: **Alpha Miner + Inductive Miner lewat PM4Py, kontrak data,
+preprocessing, dan state discovery**.
+
+### File yang dikerjakan
+
+| File | Isi |
+|---|---|
+| `src/bpic17/models.py` | `PreparedLog`, `ModelResult`, `MetricValue`, `QualityReport` (ditambahkan tanpa mengubah dataclass A1) |
+| `src/bpic17/mining/preprocess.py` | `prepare_log`, `normalize_mapping`, `DEFAULT_MAPPING` |
+| `src/bpic17/mining/discovery.py` | `run_alpha`, `run_inductive`, `DiscoveryError`, `model_structure_counts`, `format_marking` |
+| `src/bpic17/gui/state.py` | `data_generation`, `prepared_log`, `model_results`, `set_column_mapping`, `set_prepared_log`, `set_model_result`, `clear_models`, signal `prepared_changed`/`models_changed` |
+| `tests/test_mining_contract.py` | kontrak dataclass dan isolasi impor |
+| `tests/test_mining_preprocess.py` | preprocessing, signature, warning lifecycle |
+| `tests/test_mining_discovery.py` | kedua miner, parameter, waktu, error, helper |
+| `tests/test_gui_state_mining.py` | simpan/buang hasil dan penolakan hasil basi |
+| `tests/test_mining_sepsis_slow.py` | validasi Sepsis penuh (slow) |
+| `scripts/validate_a2_discovery.py` | reproduksi angka dan bukti signature |
+| `docs/laporan/analisis_a2_f09_discovery.md` | laporan hasil dan batasan |
+
+### Implementasi
+
+- `prepare_log` mengonversi log **sekali** menjadi `EventLog` PM4Py dan
+  menghasilkan signature SHA-256 dari pemetaan kolom, jumlah case/event, dan
+  isi kolom case/activity/timestamp. Filter yang mengubah isi log otomatis
+  mengubah signature.
+- `run_alpha` memakai Alpha Miner default; `run_inductive` memakai
+  `noise_threshold=0.0`. Waktu discovery diukur hanya di sekitar pemanggilan
+  algoritma dan versi PM4Py dicatat di setiap hasil.
+- `warnings` diisi saat `lifecycle:transition` memiliki lebih dari satu nilai.
+- `AppState` menyimpan hasil per algoritma dan menolak hasil yang generasi
+  datanya atau signature-nya sudah basi. Dataset, filter, atau pemetaan kolom
+  berubah → prepared log dan hasil model dibuang.
+
+### Hasil Sepsis
+
+| Model | Place | Transition | Arc | Waktu discovery |
+|---|---:|---:|---:|---:|
+| Alpha Miner (default) | 6 | 16 | 34 | 0,0172 s |
+| Inductive Miner (`noise_threshold=0.0`) | 39 | 50 | 116 | 0,5348 s |
+
+Log: 1.050 case, 15.214 event, 16 aktivitas, PM4Py 2.7.23.13. Filter
+`Admission IC` mengubah signature dan membuat model lama tidak cocok
+(lihat `docs/laporan/analisis_a2_f09_discovery.md`).
+
+### Tes Tahap 2
+
+```text
+pytest tests/test_mining_contract.py -q    -> 7 passed
+pytest tests/test_mining_preprocess.py -q  -> 23 passed
+pytest tests/test_mining_discovery.py -q   -> 13 passed
+pytest tests/test_gui_state_mining.py -q   -> 16 passed
+pytest tests/test_mining_sepsis_slow.py -q -> 4 passed
+```
+
+### Kendala Tahap 2
+
+- PM4Py terpasang 2.7.23.13, bukan 2.7.23.16 seperti di dokumen rencana;
+  seluruh API diverifikasi langsung pada versi terpasang dan versi aktual
+  dicatat per hasil.
+- `mining/quality.py` dan `mining/__init__.py` sudah menjadi milik A4 di
+  `main`; A2 tidak menimpa file tersebut. `_contract.py` A4 otomatis memakai
+  dataclass A2 di `bpic17.models`.
+- Halaman Discovery (`gui/panels/discovery_panel.py`, `gui/main_window.py`)
+  adalah milik A5 dan tidak dibuat di branch ini.
+- `ColumnMapping` A1 belum tersedia di `main`; `normalize_mapping` menerima
+  objek ber-atribut `case_id`/`activity`/`timestamp` agar integrasi nanti
+  tidak mengubah modul A2.
