@@ -131,6 +131,15 @@ def _validate_and_normalize(
             pd.Series(range(len(working)), index=working.index)
         )
 
+    original_timestamp_dtype = working[columns.timestamp].dtype
+    if pd.api.types.is_numeric_dtype(original_timestamp_dtype):
+        raise ValueError(
+            "Kolom timestamp "
+            f"({columns.timestamp!r}) berisi angka mentah. Nilai numerik "
+            "dibaca sebagai epoch nanodetik dan menghasilkan tanggal yang "
+            "menyesatkan; gunakan kolom waktu bertipe datetime atau teks "
+            "tanggal."
+        )
     working[columns.timestamp] = pd.to_datetime(
         working[columns.timestamp],
         errors="coerce",
@@ -159,11 +168,29 @@ def _validate_and_normalize(
             f"{columns.activity!r}."
         )
 
+    _require_text_column(working, columns.case_id, "Case ID")
+    _require_text_column(working, columns.activity, "activity")
+
     working = working.sort_values(
         [columns.case_id, columns.timestamp, config.ORDER],
         kind="stable",
     ).reset_index(drop=True)
     return working
+
+
+def _require_text_column(
+    working: pd.DataFrame,
+    column: str,
+    label: str,
+) -> None:
+    """Tolak kolom case/activity non-teks sebelum PM4Py melempar error mentah."""
+    dtype = working[column].dtype
+    if pd.api.types.is_string_dtype(dtype) or dtype == object:
+        return
+    raise ValueError(
+        f"Kolom {label} ({column!r}) harus berisi teks/string, bukan "
+        f"tipe {dtype}."
+    )
 
 
 def _lifecycle_warnings(working: pd.DataFrame) -> list[str]:

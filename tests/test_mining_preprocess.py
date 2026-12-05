@@ -248,6 +248,69 @@ def test_signature_ignores_order_column_values():
     assert prepare_log(reordered).signature == first.signature
 
 
+def test_prepare_rejects_numeric_timestamp_column():
+    df = pd.DataFrame(
+        {
+            config.CASE_ID: ["C1", "C1"],
+            config.ACTIVITY: ["A", "B"],
+            config.TIMESTAMP: [1700000000, 1700000100],
+        }
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        prepare_log(df)
+
+    message = str(excinfo.value)
+    assert "timestamp" in message.lower()
+    assert config.TIMESTAMP in message
+
+
+def test_prepare_rejects_non_text_case_id():
+    df = pd.DataFrame(
+        {
+            config.CASE_ID: [1, 2],
+            config.ACTIVITY: ["A", "B"],
+            config.TIMESTAMP: pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True),
+        }
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        prepare_log(df)
+
+    message = str(excinfo.value)
+    assert "case" in message.lower()
+    assert "teks" in message.lower()
+
+
+def test_prepare_rejects_non_text_activity():
+    df = pd.DataFrame(
+        {
+            config.CASE_ID: ["C1", "C2"],
+            config.ACTIVITY: [10, 20],
+            config.TIMESTAMP: pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True),
+        }
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        prepare_log(df)
+
+    assert "activity" in str(excinfo.value).lower()
+
+
+def test_prepare_accepts_string_case_id():
+    df = pd.DataFrame(
+        {
+            config.CASE_ID: ["1", "2"],
+            config.ACTIVITY: ["A", "B"],
+            config.TIMESTAMP: pd.to_datetime(["2020-01-01", "2020-01-02"], utc=True),
+        }
+    )
+
+    prepared = prepare_log(df)
+
+    assert prepared.n_cases == 2
+
+
 def test_normalize_mapping_defaults():
     assert normalize_mapping(None) == DEFAULT_MAPPING
     assert normalize_mapping({}) == DEFAULT_MAPPING

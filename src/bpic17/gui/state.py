@@ -247,12 +247,24 @@ class AppState(QObject):
         self,
         prepared: PreparedLog,
         *,
-        generation: int | None = None,
+        generation: int,
     ) -> bool:
-        """Simpan PreparedLog bila masih berasal dari generasi data aktif."""
-        if generation is not None and generation != self._data_generation:
+        """Simpan PreparedLog bila masih berasal dari generasi data aktif.
+
+        ``generation`` wajib agar pemanggil yang selesai terlambat tidak bisa
+        memasang kembali log lama setelah filter/dataset berubah. Bila
+        signature berbeda dari prepared sebelumnya, hasil model lama dibuang.
+        """
+        if generation != self._data_generation:
             return False
+        changed = (
+            self._prepared_log is None
+            or self._prepared_log.signature != prepared.signature
+        )
         self._prepared_log = prepared
+        if changed and self._model_results:
+            self._model_results.clear()
+            self.models_changed.emit("")
         self.prepared_changed.emit()
         return True
 

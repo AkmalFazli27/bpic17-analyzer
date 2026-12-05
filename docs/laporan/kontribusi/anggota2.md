@@ -162,15 +162,17 @@ preprocessing, dan state discovery**.
 
 - `prepare_log` mengonversi log **sekali** menjadi `EventLog` PM4Py dan
   menghasilkan signature SHA-256 dari pemetaan kolom, jumlah case/event, dan
-  isi kolom case/activity/timestamp. Filter yang mengubah isi log otomatis
-  mengubah signature.
+  isi kolom case/activity/timestamp (kolom yang masuk ke model). Filter yang
+  mengubah ketiga kolom itu otomatis mengubah signature; perubahan hanya pada
+  kolom yang tidak dipakai model tidak membuang hasil.
 - `run_alpha` memakai Alpha Miner default; `run_inductive` memakai
   `noise_threshold=0.0`. Waktu discovery diukur hanya di sekitar pemanggilan
   algoritma dan versi PM4Py dicatat di setiap hasil.
 - `warnings` diisi saat `lifecycle:transition` memiliki lebih dari satu nilai.
 - `AppState` menyimpan hasil per algoritma dan menolak hasil yang generasi
   datanya atau signature-nya sudah basi. Dataset, filter, atau pemetaan kolom
-  berubah → prepared log dan hasil model dibuang.
+  berubah → prepared log dan hasil model dibuang. `set_prepared_log` mewajibkan
+  `generation`, dan prepared log dengan signature berbeda membuang hasil lama.
 
 ### Hasil Sepsis
 
@@ -187,9 +189,9 @@ Log: 1.050 case, 15.214 event, 16 aktivitas, PM4Py 2.7.23.13. Filter
 
 ```text
 pytest tests/test_mining_contract.py -q    -> 7 passed
-pytest tests/test_mining_preprocess.py -q  -> 23 passed
+pytest tests/test_mining_preprocess.py -q  -> 27 passed
 pytest tests/test_mining_discovery.py -q   -> 13 passed
-pytest tests/test_gui_state_mining.py -q   -> 16 passed
+pytest tests/test_gui_state_mining.py -q   -> 20 passed
 pytest tests/test_mining_sepsis_slow.py -q -> 4 passed
 ```
 

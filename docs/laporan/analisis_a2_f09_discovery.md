@@ -28,8 +28,10 @@ terpasang dan versi aktual dicatat di setiap hasil.
 2. `prepare_log` menyalin DataFrame aktif, mengurutkan
    `case -> timestamp -> _order`, dan mengonversi menjadi `EventLog` PM4Py
    **satu kali**. Signature SHA-256 dihitung dari pemetaan kolom, jumlah
-   case/event, dan isi kolom case/activity/timestamp sehingga perubahan data
-   atau filter selalu mengubah signature.
+   case/event, dan isi kolom case/activity/timestamp — yaitu kolom yang
+   benar-benar masuk ke `EventLog`. Perubahan pada ketiga kolom itu (termasuk
+   akibat filter) selalu mengubah signature; kolom lain seperti
+   `org:resource` tidak ikut di-hash karena tidak memengaruhi model.
 3. `run_alpha` memanggil `pm4py.discover_petri_net_alpha` dengan parameter
    default. `run_inductive` memanggil `pm4py.discover_petri_net_inductive`
    dengan `noise_threshold=0.0`.
@@ -116,9 +118,9 @@ Dua hal terbukti:
 Perintah dan hasil:
 
 ```text
-pytest tests/test_mining_preprocess.py -q   -> 23 passed
+pytest tests/test_mining_preprocess.py -q   -> 27 passed
 pytest tests/test_mining_discovery.py -q    -> 13 passed
-pytest tests/test_gui_state_mining.py -q    -> 16 passed
+pytest tests/test_gui_state_mining.py -q    -> 20 passed
 pytest tests/test_mining_sepsis_slow.py -q  -> 4 passed
 ```
 
