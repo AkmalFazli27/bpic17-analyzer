@@ -21,6 +21,7 @@ import pandas as pd
 import pm4py
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -844,6 +845,37 @@ class DiscoveryPanel(QWidget):
 
         self.controls_card.add_layout(controls_row)
 
+        options_row = QHBoxLayout()
+        options_row.setContentsMargins(0, 0, 0, 0)
+        options_row.setSpacing(16)
+
+        self.soundness_checkbox = QCheckBox(
+            "Hitung Soundness (batas 15 detik)",
+            self.controls_card,
+        )
+        self.soundness_checkbox.setObjectName("discoverySoundnessCheckbox")
+        self.soundness_checkbox.setChecked(True)
+        self.soundness_checkbox.setToolTip(
+            "Periksa soundness WF-net dengan WOFLAN (dibatasi maksimal 15 detik "
+            "agar model kompleks tidak menggantung UI)."
+        )
+        options_row.addWidget(self.soundness_checkbox)
+
+        self.precision_checkbox = QCheckBox(
+            "Hitung Precision",
+            self.controls_card,
+        )
+        self.precision_checkbox.setObjectName("discoveryPrecisionCheckbox")
+        self.precision_checkbox.setChecked(True)
+        self.precision_checkbox.setToolTip(
+            "Matikan untuk evaluasi cepat (~1–2 detik) tanpa replay precision "
+            "pada log yang sangat bervariasi."
+        )
+        options_row.addWidget(self.precision_checkbox)
+        options_row.addStretch(1)
+
+        self.controls_card.add_layout(options_row)
+
         self.progress_bar = QProgressBar(self.controls_card)
         self.progress_bar.setObjectName("discoveryProgressBar")
         self.progress_bar.setRange(0, 0)
@@ -1122,6 +1154,8 @@ class DiscoveryPanel(QWidget):
         self.run_button.setEnabled((not running) and has_data)
         self.algorithm_combo.setEnabled(not running)
         self.noise_spin.setEnabled(not running)
+        self.soundness_checkbox.setEnabled(not running)
+        self.precision_checkbox.setEnabled(not running)
         self.progress_bar.setVisible(running)
 
     def _clear_all_tabs(self) -> None:
@@ -1421,8 +1455,22 @@ class DiscoveryPanel(QWidget):
             "empat metrik kualitas..."
         )
 
+        include_soundness = self.soundness_checkbox.isChecked()
+        include_precision = self.precision_checkbox.isChecked()
+
+        def _eval_quality(prep: PreparedLog, mod: ModelResult) -> QualityReport:
+            if self._evaluate_quality_fn is evaluate_quality:
+                return evaluate_quality(
+                    prep,
+                    mod,
+                    include_soundness=include_soundness,
+                    include_precision=include_precision,
+                    soundness_timeout=15.0,
+                )
+            return self._evaluate_quality_fn(prep, mod)
+
         quality_worker = AnalysisWorker(
-            self._evaluate_quality_fn,
+            _eval_quality,
             active_prepared,
             model,
         )

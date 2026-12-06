@@ -202,3 +202,38 @@ def test_missing_model_marks_all_metrics_na():
         assert metric.status == "na"
         assert metric.value is None
         assert metric.reason
+
+
+def test_skip_soundness_and_precision_returns_fast_na():
+    prepared, model = _prepared_and_model()
+
+    report = evaluate_quality(
+        prepared,
+        model,
+        include_soundness=False,
+        include_precision=False,
+    )
+
+    assert report.soundness.status == "na"
+    assert report.soundness.value is None
+    assert "dilewati" in report.soundness.reason.lower()
+    assert report.precision.status == "na"
+    assert report.precision.value is None
+    assert "dilewati" in report.precision.reason.lower()
+
+    assert report.fitness.status == "ok"
+    assert report.generalization.status == "ok"
+    assert report.simplicity.status == "ok"
+
+
+def test_soundness_timeout_subprocess_completes_or_times_out_cleanly():
+    prepared, model = _prepared_and_model()
+
+    report = evaluate_quality(prepared, model, soundness_timeout=15.0)
+
+    assert report.fitness.status == "ok"
+    assert report.precision.status == "ok"
+    assert report.generalization.status == "ok"
+    assert report.simplicity.status == "ok"
+    assert report.soundness.status == "ok"
+    assert report.soundness.value is True
