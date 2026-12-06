@@ -4,6 +4,11 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+try:
+    import pm4py as _pm4py  # noqa: F401 - cegah konflik DLL cvxopt setelah PySide6 di Windows
+except ImportError:
+    pass
+
 import pytest
 
 from tests.helpers import make_log
@@ -131,3 +136,22 @@ def qt_app():
     if app is None:
         app = QApplication([])
     yield app
+
+
+@pytest.fixture(autouse=True)
+def _cleanup_qt_top_levels(request):
+    yield
+    if "qt_app" not in request.fixturenames:
+        return
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance()
+    if app is None:
+        return
+    for widget in list(app.topLevelWidgets()):
+        runner = getattr(widget, "worker_runner", None)
+        if runner is not None:
+            runner.wait_for_done(1000)
+        widget.close()
+        widget.deleteLater()
+    app.processEvents()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pm4py as _pm4py  # noqa: F401 - muat cvxopt/BLAS sebelum DLL Qt pada Windows
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import (
     QAction,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 
 from bpic17.gui.panels.about_panel import AboutPanel
 from bpic17.gui.panels.dataset_panel import DatasetPanel
+from bpic17.gui.panels.discovery_panel import DiscoveryPanel
 from bpic17.gui.panels.ex_11_15_panel import Ex1115Panel
 from bpic17.gui.panels.ex_11_18_panel import Ex1118Panel
 from bpic17.gui.panels.ex_11_22_panel import Ex1122Panel
@@ -59,7 +61,12 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
             ("Statistik", "bar_chart", OverviewPanel, "Ringkasan metrik dan grafik proses"),
             ("Case", "cases", ExplorerPanel, "Telusuri case dan trace event"),
             ("Varian", "variants", VariantsPanel, "Pola urutan aktivitas dan frekuensinya"),
-            ("Peta Proses", "process_map", None, "Segera hadir"),
+            (
+                "Process Discovery",
+                "process_map",
+                DiscoveryPanel,
+                "Process Discovery (Alpha & Inductive), Petri net, soundness, dan metrik kualitas",
+            ),
         ),
     ),
     (
@@ -219,6 +226,7 @@ class MainWindow(QMainWindow):
         self.ex_11_22_panel = Ex1122Panel(self.state, self.worker_runner)
         self.explorer_panel = ExplorerPanel(self.state, self.worker_runner)
         self.variants_panel = VariantsPanel(self.state, self.worker_runner)
+        self.discovery_panel = DiscoveryPanel(self.state, self.worker_runner)
         self.export_panel = ExportPanel(self.state, self.worker_runner)
         self.filter_panel = FilterPanel(self.state, self.worker_runner)
         self.about_panel = AboutPanel()
@@ -228,6 +236,7 @@ class MainWindow(QMainWindow):
             "Statistik": self.overview_panel,
             "Case": self.explorer_panel,
             "Varian": self.variants_panel,
+            "Process Discovery": self.discovery_panel,
             "Exercise 11.7": self.ex_11_7_panel,
             "Exercise 11.15": self.ex_11_15_panel,
             "Exercise 11.18": self.ex_11_18_panel,
@@ -290,6 +299,12 @@ class MainWindow(QMainWindow):
         )
         self.variants_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
+        )
+        self.discovery_panel.dataset_requested.connect(
+            lambda: self.show_page("Dataset")
+        )
+        self.discovery_panel.filter_requested.connect(
+            lambda: self.show_page("Filter")
         )
         self.export_panel.exercise_requested.connect(
             lambda: self.show_page("Exercise 11.7")
@@ -449,8 +464,15 @@ class MainWindow(QMainWindow):
         if hasattr(self, "filter_drawer"):
             self.filter_drawer.sync_geometry()
 
+    def closeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if hasattr(self, "worker_runner"):
+            self.worker_runner.wait_for_done(2000)
+        super().closeEvent(event)
+
     def show_page(self, label: str) -> None:
         """Navigate to a page by its public label."""
+        if label == "Peta Proses" and "Process Discovery" in self.pages:
+            label = "Process Discovery"
         if label not in self.pages:
             return
         if hasattr(self, "filter_drawer") and self.filter_drawer.is_open():
