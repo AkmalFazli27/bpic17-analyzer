@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pandas as pd
+import pm4py  # noqa: F401
 import pytest
 
 pytest.importorskip("PySide6")
@@ -20,6 +21,7 @@ SIDEBAR_PAGE_LABELS = [
     "Statistik",
     "Case",
     "Varian",
+    "Process Discovery",
     "Exercise 11.7",
     "Exercise 11.15",
     "Exercise 11.18",
@@ -37,7 +39,7 @@ NAV_GROUP_HEADERS = [
     "LAINNYA",
 ]
 
-NAV_DISABLED = ["Peta Proses"]
+NAV_DISABLED: list[str] = []
 
 
 def _log_info(df: pd.DataFrame, file_name: str = "sample.xes") -> LogInfo:
@@ -88,6 +90,15 @@ def test_main_window_navigation_and_menus(qt_app):
 
     window.show_page("Filter")
     assert window.page_stack.currentWidget() is window.pages["Filter"]
+
+    # Alias lama "Peta Proses" tetap mengarah ke halaman Process Discovery
+    window.show_page("Peta Proses")
+    assert window.page_stack.currentWidget() is window.discovery_panel
+    assert "Process Discovery" in window.page_actions
+    assert window.page_actions["Process Discovery"].isEnabled()
+
+    window.discovery_panel.dataset_requested.emit()
+    assert window.page_stack.currentWidget() is window.dataset_panel
 
     assert "Buka" in window.open_action.text()
     assert "Keluar" in window.exit_action.text()
