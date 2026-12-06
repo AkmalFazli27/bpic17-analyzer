@@ -1,14 +1,26 @@
 from __future__ import annotations
 
 import math
+import time
 
 import pandas as pd
 import pm4py
 import pytest
 from pm4py.objects.log.obj import EventLog
 
+from bpic17.mining import quality as quality_module
 from bpic17.mining._contract import ModelResult, PreparedLog
 from bpic17.mining.quality import evaluate_quality
+
+
+def _stuck_soundness(net, im, fm):
+    time.sleep(60)
+    return True, {}
+
+
+def _stuck_precision(log, net, im, fm):
+    time.sleep(60)
+    return 1.0
 
 
 def _sample_dataframe() -> pd.DataFrame:
@@ -202,3 +214,87 @@ def test_missing_model_marks_all_metrics_na():
         assert metric.status == "na"
         assert metric.value is None
         assert metric.reason
+
+
+def test_soundness_timeout_returns_na_without_affecting_other_metrics(monkeypatch):
+    prepared, model = _prepared_and_model()
+    monkeypatch.setattr(pm4py, "check_soundness", _stuck_soundness)
+    monkeypatch.setattr(quality_module, "SOUNDNESS_TIMEOUT_SECONDS", 1.5)
+
+    start = time.perf_counter()
+    report = evaluate_quality(prepared, model)
+    elapsed = time.perf_counter() - start
+
+    assert elapsed < 30.0
+    assert report.soundness.status == "na"
+    assert report.soundness.value is None
+    assert report.soundness.reason is not None
+    assert "batas waktu" in report.soundness.reason.lower()
+    assert report.diagnostics is None
+
+    for name in ("fitness", "precision", "generalization", "simplicity"):
+        metric = getattr(report, name)
+        assert metric.status == "ok", (name, metric.reason)
+        assert metric.value is not None
+
+
+def test_metric_timeout_returns_na_without_affecting_other_metrics(monkeypatch):
+    prepared, model = _prepared_and_model()
+    monkeypatch.setattr(pm4py, "precision_token_based_replay", _stuck_precision)
+    monkeypatch.setattr(
+        pm4py, "fitness_token_based_replay", lambda log, net, im, fm: {"log_fitness": 0.9}
+    )
+    monkeypatch.setattr(pm4py, "generalization_tbr", lambda log, net, im, fm: 0.8)
+    monkeypatch.setattr(pm4py, "simplicity_petri_net", lambda net, im, fm: 0.7)
+    monkeypatch.setattr(pm4py, "check_soundness", lambda net, im, fm: (True, {}))
+    monkeypatch.setattr(quality_module, "METRIC_TIMEOUT_SECONDS", 1.5)
+
+    start = time.perf_counter()
+    report = evaluate_quality(prepared, model)
+    elapsed = time.perf_counter() - start
+
+    assert elapsed < 15.0
+    assert report.precision.status == "na"
+    assert report.precision.value is None
+    assert report.precision.reason is not None
+    assert "precision" in report.precision.reason.lower()
+    assert "batas waktu" in report.precision.reason.lower()
+
+    assert report.soundness.status == "ok"
+    assert report.soundness.value is True
+    assert report.fitness.status == "ok"
+    assert report.generalization.status == "ok"
+    assert report.simplicity.status == "ok"
+
+
+def test_metrics_execute_in_parallel(monkeypatch):
+    prepared, model = _prepared_and_model()
+
+    def _slow_fitness(log, net, im, fm):
+        time.sleep(0.5)
+        return {"log_fitness": 0.9}
+
+    def _slow_precision(log, net, im, fm):
+        time.sleep(0.5)
+        return 0.8
+
+    def _slow_generalization(log, net, im, fm):
+        time.sleep(0.5)
+        return 0.7
+
+    monkeypatch.setattr(pm4py, "fitness_token_based_replay", _slow_fitness)
+    monkeypatch.setattr(pm4py, "precision_token_based_replay", _slow_precision)
+    monkeypatch.setattr(pm4py, "generalization_tbr", _slow_generalization)
+    monkeypatch.setattr(pm4py, "simplicity_petri_net", lambda net, im, fm: 0.6)
+    monkeypatch.setattr(pm4py, "check_soundness", lambda net, im, fm: (True, {}))
+
+    start = time.perf_counter()
+    report = evaluate_quality(prepared, model)
+    elapsed = time.perf_counter() - start
+
+    # Sequential execution of 3 x 0.5s would take >= 1.5s; parallel takes ~0.5s.
+    assert elapsed < 1.2
+    assert report.fitness.status == "ok"
+    assert report.precision.status == "ok"
+    assert report.generalization.status == "ok"
+
