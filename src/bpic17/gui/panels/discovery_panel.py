@@ -971,7 +971,10 @@ class DiscoveryPanel(QWidget):
         self.history_table = QTableView(self.history_card)
         self.history_table.setObjectName("executionHistoryTable")
         self.history_table.setModel(self.history_model)
-        configure_table(self.history_table, sortable=True)
+        configure_table(self.history_table, stretch=False, sortable=True)
+        self.history_table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
         self.history_table.setMinimumHeight(160)
         self.history_card.add_widget(self.history_table)
 
@@ -1704,6 +1707,7 @@ class DiscoveryPanel(QWidget):
                 }
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
+        self.history_table.resizeColumnsToContents()
         self.history_count_label.setText(
             f"{len(self._execution_records)} eksekusi tercatat."
         )
