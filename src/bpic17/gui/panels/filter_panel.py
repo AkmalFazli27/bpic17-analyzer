@@ -41,7 +41,7 @@ from bpic17.filters import (
 )
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
-from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 from bpic17.gui.widgets.empty_state import EmptyState
 from bpic17.gui.widgets.page_header import PageHeader
 from bpic17.gui.widgets.scroll_page import use_scroll_page
@@ -306,7 +306,7 @@ class FilterPanel(QWidget):
         self.preview_table = QTableView(self.tabs)
         self.preview_model = DataFrameTableModel(parent=self)
         self.preview_table.setModel(self.preview_model)
-        configure_table(self.preview_table, sortable=True)
+        configure_table(self.preview_table, stretch=False, sortable=True)
         self.tabs.addTab(self.preview_table, "Pratinjau Event Log")
 
         self.audit_table = QTableView(self.tabs)
@@ -866,8 +866,27 @@ class FilterPanel(QWidget):
         self._set_summary(n_cases, raw_cases, case_pct, n_events, raw_events, evt_pct)
 
         # Preview table (first 200 rows for fast responsiveness)
-        preview_sample = df.head(200)
-        self.preview_model.set_dataframe(preview_sample)
+        self._set_preview_dataframe(df.head(200))
+
+    def _set_preview_dataframe(self, df: pd.DataFrame) -> None:
+        if df.empty:
+            self.preview_model.set_dataframe(df)
+            return
+        priority = [
+            c
+            for c in (
+                config.CASE_ID,
+                config.ACTIVITY,
+                config.TIMESTAMP,
+                config.RESOURCE,
+                "org:group",
+                config.LIFECYCLE,
+            )
+            if c in df.columns
+        ]
+        rest = [c for c in df.columns if c not in priority and c != config.ORDER]
+        self.preview_model.set_dataframe(df.loc[:, priority + rest])
+        fit_table_columns(self.preview_table, max_width=280)
 
     def _render_engine_result(self, result: EngineResult) -> None:
         self.cases_retention_val.setText(
@@ -888,7 +907,7 @@ class FilterPanel(QWidget):
         )
 
         # Update preview table
-        self.preview_model.set_dataframe(result.filtered_df.head(200))
+        self._set_preview_dataframe(result.filtered_df.head(200))
 
         # Build Audit step-by-step DataFrame
         audit_rows = []
