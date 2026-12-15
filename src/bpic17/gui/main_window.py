@@ -49,6 +49,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
         "DATA",
         (
             ("Dataset", "database", DatasetPanel, "Impor dan periksa event log XES"),
+            ("Filter", "filter", FilterPanel, "Saring event log dengan 6 mode filter"),
         ),
     ),
     (
@@ -242,10 +243,6 @@ class MainWindow(QMainWindow):
                 self.page_stack.addWidget(page)
                 self.pages[label] = page
                 self._nav_index_by_label[label] = self.navigation_list.count() - 1
-
-        # FilterPanel lives in page_stack and is opened via FilterDrawer -> "Kelola di halaman Filter"
-        self.page_stack.addWidget(self.filter_panel)
-        self.pages["Filter"] = self.filter_panel
 
         self.overview_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")

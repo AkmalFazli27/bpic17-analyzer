@@ -18,6 +18,7 @@ from tests.helpers import make_log
 
 SIDEBAR_PAGE_LABELS = [
     "Dataset",
+    "Filter",
     "Statistik",
     "Case",
     "Varian",
@@ -26,7 +27,7 @@ SIDEBAR_PAGE_LABELS = [
     "About",
 ]
 
-PAGE_LABELS = [*SIDEBAR_PAGE_LABELS, "Filter"]
+PAGE_LABELS = [*SIDEBAR_PAGE_LABELS]
 
 NAV_GROUP_HEADERS = [
     "DATA",
