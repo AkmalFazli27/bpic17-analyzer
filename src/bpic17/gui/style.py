@@ -914,7 +914,7 @@ QComboBox {{
     background-color: {c["surface"]};
     border: 1px solid {c["border_strong"]};
     border-radius: {RADIUS["md"]}px;
-    padding: 6px 10px;
+    padding: 6px 32px 6px 10px;
     color: {c["text"]};
     font-size: {FONTS["body"]}pt;
     min-width: 140px;
@@ -934,8 +934,20 @@ QComboBox:disabled {{
 }}
 
 QComboBox::drop-down {{
-    border: none;
-    width: 22px;
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 26px;
+    border-left: 1px solid {c["border"]};
+    border-top-right-radius: {RADIUS["md"]}px;
+    border-bottom-right-radius: {RADIUS["md"]}px;
+}}
+
+QComboBox::down-arrow {{
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid {c["text_muted"]};
 }}
 
 QComboBox QAbstractItemView {{
