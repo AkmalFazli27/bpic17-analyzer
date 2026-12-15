@@ -139,11 +139,11 @@ SPACING: dict[str, int] = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24}
 RADIUS: dict[str, int] = {"sm": 4, "md": 6, "lg": 10}
 
 FONTS: dict[str, int] = {
-    "page_title": 16,
-    "section_title": 11,
-    "subtitle": 9,
-    "body": 9,
-    "caption": 8,
+    "page_title": 18,
+    "section_title": 12,
+    "subtitle": 10,
+    "body": 10,
+    "caption": 9,
 }
 
 FONT_FAMILY = '"Segoe UI", "Segoe UI Variable", "Arial", sans-serif'
@@ -306,7 +306,7 @@ QLabel#sidebarAppTagline {{
 
 QLabel#sidebarGroupLabel {{
     color: {c["sidebar_text_muted"]};
-    font-size: 7.5pt;
+    font-size: 8.5pt;
     font-weight: 700;
     letter-spacing: 1px;
 }}
@@ -326,7 +326,7 @@ QListWidget#navigationList {{
 }}
 
 QListWidget#navigationList::item {{
-    padding: 8px 14px 8px 18px;
+    padding: 9px 14px 9px 18px;
     border-left: 4px solid transparent;
     color: {c["sidebar_text"]};
     margin: 1px 0px;
@@ -597,7 +597,7 @@ QLabel#statIcon {{
 }}
 
 QLabel#statLabel {{
-    font-size: 8pt;
+    font-size: {FONTS["caption"]}pt;
     color: {c["text_subtle"]};
     font-weight: 600;
 }}
@@ -1052,7 +1052,7 @@ QTableView:focus {{
 QHeaderView::section {{
     background-color: {c["header_bg"]};
     color: {c["text"]};
-    padding: 7px 8px;
+    padding: 8px 10px;
     border: none;
     border-right: 1px solid {c["border"]};
     border-bottom: 1px solid {c["border"]};

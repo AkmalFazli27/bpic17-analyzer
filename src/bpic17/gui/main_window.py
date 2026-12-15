@@ -84,7 +84,7 @@ class _SidebarHeader(QWidget):
         super().__init__(parent)
         self.setObjectName("sidebarHeader")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(68)
+        self.setMinimumHeight(74)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 12, 12, 10)
@@ -211,7 +211,7 @@ class MainWindow(QMainWindow):
             header.setFlags(Qt.ItemFlag.NoItemFlags)
             header.setForeground(QColor("#93C5FD"))
             header_font = QFont(self.navigation_list.font())
-            header_font.setPointSizeF(7.5)
+            header_font.setPointSizeF(8.5)
             header_font.setBold(True)
             header_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.0)
             header.setFont(header_font)

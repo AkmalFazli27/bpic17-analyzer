@@ -288,8 +288,8 @@ class FilterPanel(QWidget):
         action_bar.addWidget(self.reset_all_btn, 1)
         self.active_card.add_layout(action_bar)
 
-        self.add_card.setMaximumHeight(380)
-        self.active_card.setMaximumHeight(380)
+        self.add_card.setMaximumHeight(440)
+        self.active_card.setMaximumHeight(440)
         self._apply_top_layout(True)
         workspace_layout.addWidget(self.top_row)
 
@@ -315,7 +315,7 @@ class FilterPanel(QWidget):
         configure_table(self.audit_table)
         self.tabs.addTab(self.audit_table, "Audit Step-by-Step")
         self.preview_card.add_widget(self.tabs, 1)
-        self.preview_card.setFixedHeight(230)
+        self.preview_card.setMinimumHeight(250)
         workspace_layout.addWidget(self.preview_card)
         main_layout.addWidget(self.workspace)
 
@@ -339,7 +339,7 @@ class FilterPanel(QWidget):
             self.top_layout.addWidget(self.active_card, 0, 1)
             self.top_layout.setColumnStretch(0, 1)
             self.top_layout.setColumnStretch(1, 1)
-            self.top_row.setMaximumHeight(380)
+            self.top_row.setMaximumHeight(440)
         else:
             self.top_layout.addWidget(self.add_card, 0, 0, 1, 2)
             self.top_layout.addWidget(self.active_card, 1, 0, 1, 2)

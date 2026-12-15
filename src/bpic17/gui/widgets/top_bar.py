@@ -121,8 +121,8 @@ class DatasetChip(QWidget):
         self.setToolTip("Buka halaman Dataset")
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(12, 7, 12, 7)
-        layout.setSpacing(9)
+        layout.setContentsMargins(12, 6, 12, 6)
+        layout.setSpacing(10)
 
         self._icon_label = QLabel(self)
         self._icon_label.setFixedSize(20, 20)
@@ -132,7 +132,7 @@ class DatasetChip(QWidget):
 
         text_layout = QVBoxLayout()
         text_layout.setContentsMargins(0, 0, 0, 0)
-        text_layout.setSpacing(1)
+        text_layout.setSpacing(2)
 
         self.name_label = ElidedLabel("Belum ada dataset", self)
         self.name_label.setObjectName("datasetChipName")
@@ -182,11 +182,11 @@ class TopBar(QWidget):
         super().__init__(parent)
         self.setObjectName("topBar")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(64)
+        self.setMinimumHeight(72)
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(20, 10, 20, 10)
-        layout.setSpacing(10)
+        layout.setContentsMargins(20, 8, 20, 8)
+        layout.setSpacing(12)
 
         self.dataset_chip = DatasetChip(self)
         self.dataset_chip.setMinimumWidth(220)

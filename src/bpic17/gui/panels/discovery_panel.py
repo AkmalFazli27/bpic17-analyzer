@@ -47,7 +47,7 @@ from bpic17.gui.widgets.quality_card import QualityCard
 from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.stat_card import StatCard
-from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
 from bpic17.mining.discovery import run_alpha, run_inductive
 from bpic17.mining.preprocess import DEFAULT_MAPPING, normalize_mapping, prepare_log
@@ -975,7 +975,7 @@ class DiscoveryPanel(QWidget):
         self.history_table.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
-        self.history_table.setMinimumHeight(160)
+        self.history_table.setMinimumHeight(210)
         self.history_card.add_widget(self.history_table)
 
         layout.addWidget(self.history_card)
@@ -1707,7 +1707,7 @@ class DiscoveryPanel(QWidget):
                 }
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
-        self.history_table.resizeColumnsToContents()
+        fit_table_columns(self.history_table)
         self.history_count_label.setText(
             f"{len(self._execution_records)} eksekusi tercatat."
         )

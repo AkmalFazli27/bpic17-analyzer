@@ -193,11 +193,11 @@ class BarChartWidget(QWidget):
         tokens: dict[str, str],
     ) -> None:
         label_font = QFont(self.font())
-        label_font.setPointSizeF(8.5)
+        label_font.setPointSizeF(9.5)
         label_metrics = QFontMetrics(label_font)
 
         value_font = QFont(self.font())
-        value_font.setPointSizeF(9.0)
+        value_font.setPointSizeF(9.5)
         value_font.setBold(True)
         value_metrics = QFontMetrics(value_font)
 
@@ -272,15 +272,15 @@ class BarChartWidget(QWidget):
         tokens: dict[str, str],
     ) -> None:
         axis_font = QFont(self.font())
-        axis_font.setPointSizeF(7.8)
+        axis_font.setPointSizeF(8.8)
         axis_metrics = QFontMetrics(axis_font)
 
         title_font = QFont(self.font())
-        title_font.setPointSizeF(8.2)
+        title_font.setPointSizeF(9.2)
         title_font.setBold(True)
 
         count_font = QFont(self.font())
-        count_font.setPointSizeF(8.0)
+        count_font.setPointSizeF(9.0)
         count_font.setBold(True)
         count_metrics = QFontMetrics(count_font)
 
