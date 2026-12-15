@@ -23,8 +23,11 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog,
+    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -952,6 +955,20 @@ class DiscoveryPanel(QWidget):
         self.export_csv_button.clicked.connect(lambda: self.export_csv())
         history_actions.addWidget(self.export_csv_button)
 
+        self.detail_history_button = QPushButton(
+            "Lihat Detail...",
+            self.history_card,
+        )
+        self.detail_history_button.setObjectName("detailExecutionHistoryButton")
+        self.detail_history_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.detail_history_button.setToolTip(
+            "Buka pop-up rincian lengkap eksekusi terpilih"
+        )
+        self.detail_history_button.clicked.connect(
+            self.show_selected_history_detail
+        )
+        history_actions.addWidget(self.detail_history_button)
+
         self.clear_history_button = QPushButton(
             "Bersihkan Catatan",
             self.history_card,
@@ -975,23 +992,14 @@ class DiscoveryPanel(QWidget):
         self.history_table.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.history_table.setMinimumHeight(200)
-        self.history_table.selectionModel().selectionChanged.connect(
-            self._on_history_row_selected
+        self.history_table.setMinimumHeight(210)
+        self.history_table.setToolTip(
+            "Klik dua kali baris atau klik 'Lihat Detail...' untuk melihat rincian lengkap"
+        )
+        self.history_table.doubleClicked.connect(
+            lambda _idx: self.show_selected_history_detail()
         )
         self.history_card.add_widget(self.history_table)
-
-        self.history_detail_label = QLabel(
-            "Klik salah satu baris di atas untuk melihat rincian lengkap eksekusi "
-            "(termasuk dataset, filter, waktu UTC, dan alasan N/A).",
-            self.history_card,
-        )
-        self.history_detail_label.setObjectName("mutedText")
-        self.history_detail_label.setWordWrap(True)
-        self.history_detail_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse
-        )
-        self.history_card.add_widget(self.history_detail_label)
 
         layout.addWidget(self.history_card)
 
@@ -1678,9 +1686,7 @@ class DiscoveryPanel(QWidget):
         if not self._execution_records:
             self.history_model.set_dataframe(pd.DataFrame(columns=columns))
             self.history_count_label.setText("Belum ada catatan eksekusi.")
-            self.history_detail_label.setText(
-                "Belum ada eksekusi tercatat. Jalankan Alpha atau Inductive Miner untuk melihat ringkasan dan detailnya di sini."
-            )
+            self.detail_history_button.setEnabled(False)
             self.export_json_button.setEnabled(False)
             self.export_csv_button.setEnabled(False)
             self.clear_history_button.setEnabled(False)
@@ -1711,42 +1717,77 @@ class DiscoveryPanel(QWidget):
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
         self.history_count_label.setText(
-            f"{len(self._execution_records)} eksekusi tercatat (klik baris untuk detail lengkap)."
+            f"{len(self._execution_records)} eksekusi tercatat (klik 2x baris atau 'Lihat Detail...' untuk rincian lengkap)."
         )
         self.history_table.selectRow(len(self._execution_records) - 1)
-        self._show_history_detail(self._execution_records[-1].run_id)
+        self.detail_history_button.setEnabled(True)
         self.export_json_button.setEnabled(True)
         self.export_csv_button.setEnabled(True)
         self.clear_history_button.setEnabled(True)
 
-    def _on_history_row_selected(self) -> None:
+    def show_selected_history_detail(self) -> None:
+        if not self._execution_records:
+            return
         selection = self.history_table.selectionModel().selectedRows()
-        if not selection:
-            return
-        row = selection[0].row()
-        run_id_val = self.history_model.data(self.history_model.index(row, 0))
-        try:
-            run_id = int(run_id_val)
-        except (TypeError, ValueError):
-            return
-        self._show_history_detail(run_id)
+        if selection:
+            row = selection[0].row()
+            run_id_val = self.history_model.data(self.history_model.index(row, 0))
+            try:
+                run_id = int(run_id_val)
+            except (TypeError, ValueError):
+                run_id = self._execution_records[-1].run_id
+        else:
+            run_id = self._execution_records[-1].run_id
 
-    def _show_history_detail(self, run_id: int) -> None:
         rec = next((r for r in self._execution_records if r.run_id == run_id), None)
         if rec is None:
             return
+
         filter_text = (
             "; ".join(rec.active_filters) if rec.active_filters else "Tanpa filter"
         )
         na_text = rec.na_reasons_summary() or "-"
-        self.history_detail_label.setText(
-            f"Detail Eksekusi #{rec.run_id} ({rec.algorithm} · {format_params_text(rec.algorithm, rec.params)})\n"
-            f"Waktu (UTC): {rec.timestamp_utc}  |  Dataset: {rec.dataset} ({rec.n_cases:,} case, {rec.n_events:,} event)  |  Filter: {filter_text}\n"
-            f"PM4Py: {rec.pm4py_version}  |  Discovery: {rec.discovery_seconds:.4f} dtk  |  Soundness: {format_soundness_label(rec.soundness)}\n"
-            f"Fitness: {format_numeric_metric(rec.fitness, precision=4)}  |  Precision: {format_numeric_metric(rec.precision, precision=4)}  |  "
-            f"Generalization: {format_numeric_metric(rec.generalization, precision=4)}  |  Simplicity: {format_numeric_metric(rec.simplicity, precision=4)}\n"
-            f"Catatan / Alasan N/A: {na_text}"
-        )
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"Detail Eksekusi #{rec.run_id}")
+        dlg.setMinimumWidth(520)
+
+        vbox = QVBoxLayout(dlg)
+        vbox.setContentsMargins(20, 18, 20, 18)
+        vbox.setSpacing(12)
+
+        form = QFormLayout()
+        form.setSpacing(8)
+        entries = [
+            ("Eksekusi", f"#{rec.run_id}"),
+            ("Waktu (UTC)", rec.timestamp_utc),
+            ("Dataset", f"{rec.dataset} ({rec.n_cases:,} case, {rec.n_events:,} event)"),
+            ("Filter Aktif", filter_text),
+            ("Algoritma", f"{rec.algorithm} ({format_params_text(rec.algorithm, rec.params)})"),
+            ("Versi PM4Py", rec.pm4py_version),
+            ("Waktu Discovery", f"{rec.discovery_seconds:.4f} detik"),
+            ("Soundness", format_soundness_label(rec.soundness)),
+            ("Fitness", format_numeric_metric(rec.fitness, precision=4)),
+            ("Precision", format_numeric_metric(rec.precision, precision=4)),
+            ("Generalization", format_numeric_metric(rec.generalization, precision=4)),
+            ("Simplicity", format_numeric_metric(rec.simplicity, precision=4)),
+            ("Alasan N/A", na_text),
+        ]
+        for key, val in entries:
+            val_lbl = QLabel(str(val), dlg)
+            val_lbl.setWordWrap(True)
+            val_lbl.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            form.addRow(f"{key}:", val_lbl)
+        vbox.addLayout(form)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dlg)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Tutup")
+        buttons.rejected.connect(dlg.reject)
+        buttons.accepted.connect(dlg.accept)
+        vbox.addWidget(buttons)
+        dlg.exec()
 
     def clear_execution_records(self) -> None:
         self._execution_records.clear()
