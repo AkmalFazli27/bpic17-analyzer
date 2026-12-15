@@ -16,6 +16,7 @@ from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.case_table import CaseTable
 from bpic17.gui.widgets.empty_state import EmptyState
 from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.timeline_view import TimelineView
 from bpic17.gui.workers import WorkerRunner
@@ -51,9 +52,7 @@ class ExplorerPanel(QWidget):
         return self._selected_case_id
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(16)
+        layout = use_scroll_page(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.header = PageHeader(
@@ -84,6 +83,7 @@ class ExplorerPanel(QWidget):
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setObjectName("explorerSplitter")
         self.splitter.setHandleWidth(2)
+        self.splitter.setMinimumHeight(660)
 
         # Left: Case table
         left_card = SectionCard(
@@ -150,6 +150,7 @@ class ExplorerPanel(QWidget):
         )
         self.timeline_view = TimelineView(parent=timeline_card)
         self.timeline_view.setObjectName("explorerTimeline")
+        self.timeline_view.setMinimumHeight(460)
         timeline_card.add_widget(self.timeline_view, 1)
         right_layout.addWidget(timeline_card, 1)
 

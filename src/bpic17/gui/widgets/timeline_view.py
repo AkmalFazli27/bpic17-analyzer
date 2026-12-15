@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 from bpic17 import config
 from bpic17.explorer.case_detail import get_case_events
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
-from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 
 PREFERRED_COLUMNS = [
     "position",
@@ -117,6 +117,7 @@ class TimelineView(QWidget):
 
         display_df = self._events.loc[:, display_cols]
         self.table_model.set_dataframe(display_df)
+        fit_table_columns(self.table_view)
 
         inferred_case_id = self._current_case_id
         if inferred_case_id is None and "case_id" in self._events.columns:
