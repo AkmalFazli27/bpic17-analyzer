@@ -55,6 +55,7 @@ def configure_table(
     table.setWordWrap(False)
     table.setSortingEnabled(sortable)
     table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
+    table.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
     table.verticalHeader().setVisible(False)
     table.verticalHeader().setDefaultSectionSize(row_height)
     table.horizontalHeader().setHighlightSections(False)
@@ -64,7 +65,7 @@ def configure_table(
     else:
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setMinimumSectionSize(80)
-        header.setStretchLastSection(True)
+        header.setStretchLastSection(False)
     if getattr(table, "_wheel_pass_filter", None) is None:
         filt = _WheelPassThroughFilter(table)
         table._wheel_pass_filter = filt  # type: ignore[attr-defined]

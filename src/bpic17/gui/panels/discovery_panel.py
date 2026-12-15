@@ -1707,7 +1707,7 @@ class DiscoveryPanel(QWidget):
                 }
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
-        fit_table_columns(self.history_table)
+        fit_table_columns(self.history_table, max_width=460)
         self.history_count_label.setText(
             f"{len(self._execution_records)} eksekusi tercatat."
         )

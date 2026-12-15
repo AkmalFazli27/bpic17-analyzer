@@ -2,15 +2,20 @@
 from __future__ import annotations
 
 import pandas as pd
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QProgressBar,
+    QPushButton,
+    QScrollArea,
     QSplitter,
+    QTabWidget,
     QTableView,
     QVBoxLayout,
     QWidget,
@@ -18,19 +23,153 @@ from PySide6.QtWidgets import (
 
 from bpic17.filters.variation_filter import VariantInfo, extract_variants
 from bpic17.gui.state import AppState, DatasetStatus
+from bpic17.gui.style import theme_tokens
 from bpic17.gui.widgets.dataframe_model import DataFrameTableModel
 from bpic17.gui.widgets.empty_state import EmptyState
 from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.stat_card import StatCard
-from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
+
+
+class _VariantFlowWidget(QWidget):
+    """Disco-style vertical flow diagram for a single variant's activity sequence."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._activities: tuple[str, ...] = ()
+        self._node_h = 36
+        self._gap_h = 20
+        self._pill_h = 24
+        self._pad = 12
+        self.setMinimumHeight(120)
+
+    def set_activities(self, activities: tuple[str, ...]) -> None:
+        self._activities = tuple(activities)
+        if not self._activities:
+            self.setMinimumHeight(120)
+        else:
+            total_h = (
+                self._pad * 2
+                + self._pill_h * 2
+                + self._gap_h * (len(self._activities) + 1)
+                + self._node_h * len(self._activities)
+            )
+            self.setMinimumHeight(total_h)
+        self.updateGeometry()
+        self.update()
+
+    def paintEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        super().paintEvent(event)
+        tokens = theme_tokens()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+
+        if not self._activities:
+            painter.setPen(QColor(tokens["text_subtle"]))
+            painter.drawText(
+                self.rect(),
+                int(Qt.AlignmentFlag.AlignCenter),
+                "Pilih varian di sebelah kiri untuk melihat alur aktivitas.",
+            )
+            return
+
+        w = max(220, self.width())
+        cx = w / 2.0
+        box_w = min(max(190.0, w - 32.0), 340.0)
+        y = float(self._pad)
+
+        badge_font = QFont(self.font())
+        badge_font.setPointSizeF(8.5)
+        badge_font.setBold(True)
+
+        text_font = QFont(self.font())
+        text_font.setPointSizeF(9.5)
+        text_font.setWeight(QFont.Weight.DemiBold)
+        text_metrics = QFontMetrics(text_font)
+
+        def _draw_arrow(y1: float, y2: float) -> None:
+            pen = QPen(QColor(tokens["border_strong"]), 1.8)
+            painter.setPen(pen)
+            painter.drawLine(int(cx), int(y1), int(cx), int(y2 - 4))
+            painter.setBrush(QColor(tokens["border_strong"]))
+            painter.setPen(Qt.PenStyle.NoPen)
+            pts = [
+                (cx - 4.5, y2 - 6.0),
+                (cx + 4.5, y2 - 6.0),
+                (cx, y2),
+            ]
+            from PySide6.QtCore import QPointF
+            from PySide6.QtGui import QPolygonF
+
+            painter.drawPolygon(QPolygonF([QPointF(px, py) for px, py in pts]))
+
+        # Start pill
+        start_rect = QRectF(cx - 44, y, 88, self._pill_h)
+        painter.setPen(QPen(QColor(tokens["success"]), 1.2))
+        painter.setBrush(QColor(tokens["success_bg"]))
+        painter.drawRoundedRect(start_rect, 12, 12)
+        painter.setFont(badge_font)
+        painter.setPen(QColor(tokens["success"]))
+        painter.drawText(start_rect, int(Qt.AlignmentFlag.AlignCenter), "Mulai")
+        y += self._pill_h
+
+        for idx, act in enumerate(self._activities, start=1):
+            _draw_arrow(y, y + self._gap_h)
+            y += self._gap_h
+
+            node_rect = QRectF(cx - box_w / 2.0, y, box_w, self._node_h)
+            painter.setPen(QPen(QColor(tokens["primary"]), 1.3))
+            painter.setBrush(QColor(tokens["surface"]))
+            painter.drawRoundedRect(node_rect, 8, 8)
+
+            # Step number badge
+            step_rect = QRectF(node_rect.left() + 8, y + 7, 24, 22)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(tokens["primary_soft"]))
+            painter.drawRoundedRect(step_rect, 6, 6)
+            painter.setFont(badge_font)
+            painter.setPen(QColor(tokens["primary"]))
+            painter.drawText(step_rect, int(Qt.AlignmentFlag.AlignCenter), str(idx))
+
+            # Activity label
+            painter.setFont(text_font)
+            painter.setPen(QColor(tokens["text"]))
+            label_rect = QRectF(
+                step_rect.right() + 10,
+                y,
+                node_rect.width() - 48,
+                self._node_h,
+            )
+            elided = text_metrics.elidedText(
+                act, Qt.TextElideMode.ElideRight, int(label_rect.width())
+            )
+            painter.drawText(
+                label_rect,
+                int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                elided,
+            )
+            y += self._node_h
+
+        # End pill
+        _draw_arrow(y, y + self._gap_h)
+        y += self._gap_h
+        end_rect = QRectF(cx - 44, y, 88, self._pill_h)
+        painter.setPen(QPen(QColor(tokens["border_strong"]), 1.2))
+        painter.setBrush(QColor(tokens["surface_alt"]))
+        painter.drawRoundedRect(end_rect, 12, 12)
+        painter.setFont(badge_font)
+        painter.setPen(QColor(tokens["text_muted"]))
+        painter.drawText(end_rect, int(Qt.AlignmentFlag.AlignCenter), "Selesai")
 
 
 class VariantsPanel(QWidget):
     """Displays trace variants extracted via ``extract_variants``."""
 
     dataset_requested = Signal()
+    case_requested = Signal(str)
 
     def __init__(
         self,
@@ -57,9 +196,7 @@ class VariantsPanel(QWidget):
         return self._runner
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(14)
+        layout = use_scroll_page(self)
         layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.header = PageHeader(
@@ -141,6 +278,7 @@ class VariantsPanel(QWidget):
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setHandleWidth(2)
+        self.splitter.setMinimumHeight(600)
 
         left_card = SectionCard(
             "Daftar Varian",
@@ -151,7 +289,8 @@ class VariantsPanel(QWidget):
         self.variant_table = QTableView(left_card)
         self.variant_table.setObjectName("variantsTable")
         self.variant_table.setModel(self.variant_model)
-        configure_table(self.variant_table, sortable=False)
+        configure_table(self.variant_table, stretch=False, sortable=False)
+        self.variant_table.setMinimumHeight(460)
         self.variant_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.variant_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.variant_table.selectionModel().selectionChanged.connect(self._on_variant_selected)
@@ -167,22 +306,46 @@ class VariantsPanel(QWidget):
         self.detail_title.setWordWrap(True)
         right_card.add_widget(self.detail_title)
 
-        steps_label = QLabel("Urutan Aktivitas", right_card)
-        steps_label.setObjectName("captionText")
-        right_card.add_widget(steps_label)
+        self.detail_tabs = QTabWidget(right_card)
+        self.detail_tabs.setObjectName("variantDetailTabs")
 
-        self.steps_list = QListWidget(right_card)
+        self.flow_scroll = QScrollArea(self.detail_tabs)
+        self.flow_scroll.setWidgetResizable(True)
+        self.flow_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.flow_widget = _VariantFlowWidget(self.flow_scroll)
+        self.flow_scroll.setWidget(self.flow_widget)
+        self.detail_tabs.addTab(self.flow_scroll, "Visual Flow")
+
+        self.steps_list = QListWidget(self.detail_tabs)
         self.steps_list.setObjectName("variantStepsList")
         self.steps_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
-        right_card.add_widget(self.steps_list, 2)
+        self.detail_tabs.addTab(self.steps_list, "Daftar Langkah")
 
-        cases_label = QLabel("Contoh Case ID", right_card)
+        self.detail_tabs.setMinimumHeight(280)
+        right_card.add_widget(self.detail_tabs, 2)
+
+        cases_hdr = QHBoxLayout()
+        cases_hdr.setContentsMargins(0, 0, 0, 0)
+        cases_hdr.setSpacing(8)
+        cases_label = QLabel("Contoh Case ID (klik 2x untuk buka Trace Case)", right_card)
         cases_label.setObjectName("captionText")
-        right_card.add_widget(cases_label)
+        cases_hdr.addWidget(cases_label, 1)
+
+        self.open_case_button = QPushButton("Lihat Trace Case", right_card)
+        self.open_case_button.setObjectName("openVariantCaseButton")
+        self.open_case_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_case_button.setEnabled(False)
+        self.open_case_button.clicked.connect(self._open_selected_case)
+        cases_hdr.addWidget(self.open_case_button)
+        right_card.add_layout(cases_hdr)
 
         self.cases_list = QListWidget(right_card)
         self.cases_list.setObjectName("variantCasesList")
-        self.cases_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.cases_list.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.cases_list.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.cases_list.setMinimumHeight(140)
+        self.cases_list.itemSelectionChanged.connect(self._on_case_item_selected)
+        self.cases_list.itemDoubleClicked.connect(lambda _item: self._open_selected_case())
         right_card.add_widget(self.cases_list, 1)
 
         self.splitter.addWidget(left_card)
@@ -319,6 +482,7 @@ class VariantsPanel(QWidget):
         display = filtered.drop(columns=["_variant_id"], errors="ignore")
         self._visible_variant_ids = filtered["_variant_id"].tolist() if "_variant_id" in filtered.columns else []
         self.variant_model.set_dataframe(display)
+        fit_table_columns(self.variant_table, max_width=420)
         if not display.empty:
             self.variant_table.selectRow(0)
             self._show_variant_detail(self._visible_variant_ids[0])
@@ -337,26 +501,45 @@ class VariantsPanel(QWidget):
     def _show_variant_detail(self, variant_id: int | None) -> None:
         self.steps_list.clear()
         self.cases_list.clear()
+        self.open_case_button.setEnabled(False)
         if variant_id is None:
             self.detail_title.setText("Pilih varian di sebelah kiri.")
+            self.flow_widget.set_activities(())
             return
 
         match = next((v for v in self._variants if v.variant_id == variant_id), None)
         if match is None:
             self.detail_title.setText("Varian tidak ditemukan.")
+            self.flow_widget.set_activities(())
             return
 
         self.detail_title.setText(
             f"Varian #{match.variant_id} — {match.case_count:,} case ({match.case_pct:.2f}%)"
         )
+        self.flow_widget.set_activities(match.activities)
         for idx, act in enumerate(match.activities, start=1):
             self.steps_list.addItem(f"{idx}. {act}")
 
         cases = self._variant_cases.get(match.variant_id, [])
         for c_id in cases:
             self.cases_list.addItem(c_id)
+        if cases:
+            self.cases_list.setCurrentRow(0)
         if match.case_count > len(cases):
             self.cases_list.addItem(f"... (+{match.case_count - len(cases):,} case lainnya)")
+
+    def _on_case_item_selected(self) -> None:
+        item = self.cases_list.currentItem()
+        text = item.text() if item is not None else ""
+        self.open_case_button.setEnabled(bool(text) and not text.startswith("..."))
+
+    def _open_selected_case(self) -> None:
+        item = self.cases_list.currentItem()
+        if item is None:
+            return
+        case_id = item.text().strip()
+        if case_id and not case_id.startswith("..."):
+            self.case_requested.emit(case_id)
 
     def _clear_display(self) -> None:
         self._variants = []
@@ -369,6 +552,7 @@ class VariantsPanel(QWidget):
         self.top5_coverage_value.setText("-")
         self.top_variant_value.setText("-")
         self.variant_model.set_dataframe(self._full_frame)
+        self.flow_widget.set_activities(())
         self.steps_list.clear()
         self.cases_list.clear()
         self.detail_title.setText("Pilih varian di sebelah kiri.")

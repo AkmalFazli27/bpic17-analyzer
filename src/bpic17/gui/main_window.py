@@ -259,6 +259,7 @@ class MainWindow(QMainWindow):
         self.variants_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
         )
+        self.variants_panel.case_requested.connect(self._open_case_in_explorer)
         self.discovery_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
         )
@@ -478,6 +479,10 @@ class MainWindow(QMainWindow):
             original_cases, original_events = self._count_df(raw_df)
         active_cases, active_events = self._count_df(active_df)
         return active_cases, active_events, original_cases, original_events
+
+    def _open_case_in_explorer(self, case_id: str) -> None:
+        self.show_page("Case")
+        self.explorer_panel.select_case(case_id)
 
     def _format_log_counts(
         self,
