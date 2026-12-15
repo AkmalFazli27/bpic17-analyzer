@@ -58,8 +58,8 @@ class ExportPanel(QWidget):
         layout = use_scroll_page(self, content_min_height=620)
 
         self.header = PageHeader(
-            "Export",
-            "Ekspor event log aktif, statistik proses, dan daftar varian trace ke CSV.",
+            "Export Data",
+            "Simpan event log aktif (termasuk efek filter), ringkasan statistik proses, atau daftar varian trace ke file CSV.",
             self,
         )
         layout.addWidget(self.header)

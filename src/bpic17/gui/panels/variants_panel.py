@@ -60,10 +60,11 @@ class VariantsPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(14)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.header = PageHeader(
-            "Varian",
-            "Daftar pola urutan aktivitas (trace variant) beserta frekuensi dan contoh case.",
+            "Varian Trace",
+            "Kelompokkan case berdasarkan pola urutan aktivitas. Klik satu baris varian untuk melihat urutan aktivitas dan daftar case-nya.",
             self,
         )
         layout.addWidget(self.header)

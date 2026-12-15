@@ -671,8 +671,8 @@ class DiscoveryPanel(QWidget):
 
         self.header = PageHeader(
             "Process Discovery",
-            "Temukan Petri net dengan Alpha Miner dan Inductive Miner pada log "
-            "yang sama, lalu periksa soundness dan empat metrik kualitas.",
+            "Pilih algoritma (Alpha atau Inductive Miner), atur opsi evaluasi, lalu klik Jalankan Discovery "
+            "untuk membangun Petri net, menilai kualitas model, dan merekam Catatan Eksekusi.",
             self,
         )
         layout.addWidget(self.header)

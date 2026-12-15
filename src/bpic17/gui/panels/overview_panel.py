@@ -54,8 +54,8 @@ class OverviewPanel(QWidget):
         layout = use_scroll_page(self)
 
         self.header = PageHeader(
-            "Overview",
-            "Ringkasan metrik proses: volume case, event, cycle time, dan distribusi aktivitas.",
+            "Statistik Proses",
+            "Ringkasan volume case, event, rata-rata cycle time, dan distribusi aktivitas dari log aktif.",
             self,
         )
         layout.addWidget(self.header)
@@ -79,8 +79,8 @@ class OverviewPanel(QWidget):
             icon="▥",
             title="Belum ada data untuk diringkas",
             description=(
-                "Impor event log terlebih dahulu. Overview akan menghitung "
-                "case, event, durasi, dan aktivitas secara otomatis."
+                "Impor event log di halaman Dataset terlebih dahulu. Statistik Proses "
+                "akan menghitung jumlah case, event, durasi, dan distribusi aktivitas secara otomatis."
             ),
             action_text="Buka halaman Dataset",
             parent=self,

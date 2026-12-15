@@ -73,7 +73,7 @@ class DatasetPanel(QWidget):
 
         self.header = PageHeader(
             "Dataset",
-            "Impor event log XES, periksa ringkasannya, lalu lanjut ke Overview.",
+            "Impor event log XES, periksa ringkasan di halaman ini, lalu buka Statistik, Case, Varian, atau Process Discovery.",
             self,
         )
         self.import_button = QPushButton("Impor Dataset...", self)
@@ -218,9 +218,9 @@ class DatasetPanel(QWidget):
         steps.setContentsMargins(0, 0, 0, 0)
         steps.setSpacing(8)
         entries = (
-            ("1", "Pilih file", "Format .xes atau .xes.gz"),
-            ("2", "Periksa ringkasan", "Case, event, aktivitas, atribut"),
-            ("3", "Lanjut ke Overview", "Analisis siap dijalankan"),
+            ("1", "Impor Dataset", "Klik 'Impor Dataset...' di kanan atas (.xes / .xes.gz)"),
+            ("2", "Periksa Ringkasan", "6 kartu metrik & tabel atribut tampil di bawah"),
+            ("3", "Mulai Analisis", "Buka menu Statistik, Case, Varian, atau Discovery"),
         )
         for number, title, detail in entries:
             step = QWidget(row)

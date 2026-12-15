@@ -90,8 +90,8 @@ class FilterPanel(QWidget):
         )
 
         self.header = PageHeader(
-            "Filter",
-            "Saring event log dengan beberapa kriteria. Hasil filter dipakai seluruh halaman analisis.",
+            "Filter Event Log",
+            "1) Pilih jenis filter di kiri dan klik Tambah, 2) atur urutan pipeline di kanan, 3) klik Terapkan ke Analisis agar seluruh halaman memakai log terfilter.",
             self,
         )
         main_layout.addWidget(self.header)

@@ -54,10 +54,11 @@ class ExplorerPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.header = PageHeader(
             "Case Explorer",
-            "Telusuri case, cari ID, periksa ringkasan atribut, dan lihat urutan trace event.",
+            "Cari ID case di tabel kiri, lalu klik salah satu case untuk melihat ringkasan atribut dan urutan trace event-nya.",
             self,
         )
         layout.addWidget(self.header)

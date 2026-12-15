@@ -7,6 +7,7 @@ consumed by the selectors below.
 """
 from __future__ import annotations
 
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
 # ---------------------------------------------------------------------------
@@ -146,7 +147,7 @@ FONTS: dict[str, int] = {
     "caption": 9,
 }
 
-FONT_FAMILY = '"Segoe UI", "Segoe UI Variable", "Arial", sans-serif'
+FONT_FAMILY = '"Segoe UI", Arial, sans-serif'
 
 
 def theme_tokens(theme: str | None = None) -> dict[str, str]:
@@ -363,11 +364,12 @@ QMenuBar {{
     background-color: {c["surface"]};
     border-bottom: 1px solid {c["border"]};
     color: {c["text"]};
-    padding: 2px 8px;
+    padding: 3px 8px;
+    min-height: 28px;
 }}
 
 QMenuBar::item {{
-    padding: 5px 10px;
+    padding: 6px 12px;
     border-radius: 4px;
     background: transparent;
 }}
@@ -1220,6 +1222,7 @@ def set_theme(app: QApplication, theme: str) -> str:
     name = theme if theme in THEMES else "light"
     _active_theme = name
     app.setProperty("processMinerTheme", name)
+    app.setFont(QFont("Segoe UI", FONTS["body"]))
     app.setStyleSheet(get_stylesheet(name))
     return name
 
