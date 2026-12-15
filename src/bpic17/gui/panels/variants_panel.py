@@ -312,6 +312,7 @@ class VariantsPanel(QWidget):
         self.flow_scroll = QScrollArea(self.detail_tabs)
         self.flow_scroll.setWidgetResizable(True)
         self.flow_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.flow_scroll.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.flow_widget = _VariantFlowWidget(self.flow_scroll)
         self.flow_scroll.setWidget(self.flow_widget)
         self.detail_tabs.addTab(self.flow_scroll, "Visual Flow")
@@ -321,7 +322,7 @@ class VariantsPanel(QWidget):
         self.steps_list.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.detail_tabs.addTab(self.steps_list, "Daftar Langkah")
 
-        self.detail_tabs.setMinimumHeight(280)
+        self.detail_tabs.setMinimumHeight(320)
         right_card.add_widget(self.detail_tabs, 2)
 
         cases_hdr = QHBoxLayout()
