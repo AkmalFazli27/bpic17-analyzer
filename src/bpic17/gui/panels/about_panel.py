@@ -118,7 +118,7 @@ class AboutPanel(QWidget):
             ("Impor & Pemetaan Log", "Muat file XES dengan deteksi dan pemetaan kolom otomatis atau manual"),
             ("Statistik Proses", "Ringkasan metrik log, distribusi aktivitas, durasi case, dan grafik throughput"),
             ("Eksplorasi Case & Varian", "Telusuri trace event per case serta analisis pola urutan aktivitas (varian)"),
-            ("Filter Pipeline", "6 mode filter non-destruktif (rentang waktu, aktivitas, resource, durasi, endpoint, varian)"),
+            ("Filter Pipeline", "6 jenis filter non-destruktif (attribute, timeframe, performance, endpoints, follower, variation)"),
             ("Process Discovery", "Bangun model Petri Net dengan Alpha Miner dan Inductive Miner (noise threshold)"),
             ("Visualisasi & Ekspor", "Kanvas Petri Net interaktif (zoom/fit/SVG/PNG) serta ekspor data CSV dan catatan JSON/CSV"),
             ("Evaluasi Kualitas Model", "Pemeriksaan soundness dan metrik Fitness, Precision, Generalization, serta Simplicity"),
