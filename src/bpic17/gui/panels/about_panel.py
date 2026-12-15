@@ -106,8 +106,8 @@ class AboutPanel(QWidget):
         layout.addWidget(tech_group)
 
         spec_group = SectionCard(
-            "Cakupan Analisis",
-            "Aturan Exercise dapat dijalankan pada event log yang dimuat.",
+            "Kemampuan Aplikasi",
+            "Fitur process mining umum yang tersedia untuk setiap event log XES.",
             self,
         )
         spec_group.setObjectName("specGroup")
@@ -115,23 +115,23 @@ class AboutPanel(QWidget):
         spec_layout.setSpacing(4)
 
         items = [
-            ("Exercise 11.7 A", "Total unique case pada log aktif"),
-            ("Exercise 11.7 B", "Rata-rata cycle time seluruh case (hari)"),
-            ("Exercise 11.7 C–D", "Case yang memuat aktivitas terpilih"),
-            ("Exercise 11.7 E", "Case yang berakhir dengan aktivitas terpilih"),
-            ("Exercise 11.15", "≥ 2 complete occurrence dari aktivitas terpilih"),
-            ("Exercise 11.18", "≥ 2 complete occurrence oleh resource identik"),
-            ("Exercise 11.22", "Satu aktivitas diikuti aktivitas berikutnya dalam satu case"),
+            ("Impor & Pemetaan Log", "Muat file XES dengan deteksi dan pemetaan kolom otomatis atau manual"),
+            ("Statistik Proses", "Ringkasan metrik log, distribusi aktivitas, durasi case, dan grafik throughput"),
+            ("Eksplorasi Case & Varian", "Telusuri trace event per case serta analisis pola urutan aktivitas (varian)"),
+            ("Filter Pipeline", "6 mode filter non-destruktif (rentang waktu, aktivitas, resource, durasi, endpoint, varian)"),
+            ("Process Discovery", "Bangun model Petri Net dengan Alpha Miner dan Inductive Miner (noise threshold)"),
+            ("Visualisasi & Ekspor", "Kanvas Petri Net interaktif (zoom/fit/SVG/PNG) serta ekspor data CSV dan catatan JSON/CSV"),
+            ("Evaluasi Kualitas Model", "Pemeriksaan soundness dan metrik Fitness, Precision, Generalization, serta Simplicity"),
         ]
 
-        for ex, detail in items:
+        for feature, detail in items:
             row = QHBoxLayout()
             row.setSpacing(8)
             dot = QLabel("•", spec_group)
             dot.setObjectName("valueText")
             dot.setFixedWidth(12)
             row.addWidget(dot)
-            text_lbl = QLabel(f"<b>{ex}</b>: {detail}", spec_group)
+            text_lbl = QLabel(f"<b>{feature}</b>: {detail}", spec_group)
             text_lbl.setWordWrap(True)
             text_lbl.setObjectName("mutedText")
             row.addWidget(text_lbl, 1)

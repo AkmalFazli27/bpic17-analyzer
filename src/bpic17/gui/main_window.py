@@ -30,10 +30,6 @@ from PySide6.QtWidgets import (
 from bpic17.gui.panels.about_panel import AboutPanel
 from bpic17.gui.panels.dataset_panel import DatasetPanel
 from bpic17.gui.panels.discovery_panel import DiscoveryPanel
-from bpic17.gui.panels.ex_11_15_panel import Ex1115Panel
-from bpic17.gui.panels.ex_11_18_panel import Ex1118Panel
-from bpic17.gui.panels.ex_11_22_panel import Ex1122Panel
-from bpic17.gui.panels.ex_11_7_panel import Ex117Panel
 from bpic17.gui.panels.explorer_panel import ExplorerPanel
 from bpic17.gui.panels.export_panel import ExportPanel
 from bpic17.gui.panels.filter_panel import FilterPanel
@@ -70,38 +66,9 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
         ),
     ),
     (
-        "STUDI KASUS BPIC17",
-        (
-            (
-                "Exercise 11.7",
-                "ex_11_7",
-                Ex117Panel,
-                "Total case, cycle time, accepted, refused, cancelled",
-            ),
-            (
-                "Exercise 11.15",
-                "ex_11_15",
-                Ex1115Panel,
-                "Minimal dua complete W_Assess Potential Fraud",
-            ),
-            (
-                "Exercise 11.18",
-                "ex_11_18",
-                Ex1118Panel,
-                "Dua complete oleh resource yang sama",
-            ),
-            (
-                "Exercise 11.22",
-                "ex_11_22",
-                Ex1122Panel,
-                "O_Cancelled kemudian diikuti O_Accepted",
-            ),
-        ),
-    ),
-    (
         "LAINNYA",
         (
-            ("Export", "export", ExportPanel, "Ekspor hasil analisis ke CSV"),
+            ("Export", "export", ExportPanel, "Ekspor event log, statistik, dan varian ke CSV"),
             ("About", "info", AboutPanel, "Informasi aplikasi dan lingkungan"),
         ),
     ),
@@ -220,10 +187,6 @@ class MainWindow(QMainWindow):
 
         self.dataset_panel = DatasetPanel(self.state, self.worker_runner)
         self.overview_panel = OverviewPanel(self.state, self.worker_runner)
-        self.ex_11_7_panel = Ex117Panel(self.state, self.worker_runner)
-        self.ex_11_15_panel = Ex1115Panel(self.state, self.worker_runner)
-        self.ex_11_18_panel = Ex1118Panel(self.state, self.worker_runner)
-        self.ex_11_22_panel = Ex1122Panel(self.state, self.worker_runner)
         self.explorer_panel = ExplorerPanel(self.state, self.worker_runner)
         self.variants_panel = VariantsPanel(self.state, self.worker_runner)
         self.discovery_panel = DiscoveryPanel(self.state, self.worker_runner)
@@ -237,10 +200,6 @@ class MainWindow(QMainWindow):
             "Case": self.explorer_panel,
             "Varian": self.variants_panel,
             "Process Discovery": self.discovery_panel,
-            "Exercise 11.7": self.ex_11_7_panel,
-            "Exercise 11.15": self.ex_11_15_panel,
-            "Exercise 11.18": self.ex_11_18_panel,
-            "Exercise 11.22": self.ex_11_22_panel,
             "Export": self.export_panel,
             "Filter": self.filter_panel,
             "About": self.about_panel,
@@ -306,8 +265,8 @@ class MainWindow(QMainWindow):
         self.discovery_panel.filter_requested.connect(
             lambda: self.show_page("Filter")
         )
-        self.export_panel.exercise_requested.connect(
-            lambda: self.show_page("Exercise 11.7")
+        self.export_panel.dataset_requested.connect(
+            lambda: self.show_page("Dataset")
         )
 
         sidebar = _SidebarContainer(self.navigation_list, container)

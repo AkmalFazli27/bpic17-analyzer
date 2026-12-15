@@ -15,8 +15,9 @@ from PySide6.QtWidgets import QApplication
 APP_NAME = "Process Miner"
 APP_TAGLINE = "Event log analyzer"
 APP_DESCRIPTION = (
-    "Aplikasi process mining untuk menganalisis event log XES: ringkasan "
-    "proses, filter, eksplorasi case, ekspor, dan studi kasus."
+    "Aplikasi process mining umum untuk menganalisis event log XES: "
+    "statistik proses, filter multi-mode, eksplorasi case & varian, "
+    "process discovery, evaluasi kualitas model, dan ekspor data."
 )
 
 # ---------------------------------------------------------------------------
