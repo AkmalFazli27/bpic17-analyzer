@@ -84,7 +84,7 @@ class FilterPanel(QWidget):
     def _build_ui(self) -> None:
         main_layout = use_scroll_page(
             self,
-            content_min_height=760,
+            content_min_height=900,
             margins=(20, 16, 20, 16),
             spacing=12,
         )
@@ -315,7 +315,7 @@ class FilterPanel(QWidget):
         configure_table(self.audit_table)
         self.tabs.addTab(self.audit_table, "Audit Step-by-Step")
         self.preview_card.add_widget(self.tabs, 1)
-        self.preview_card.setMinimumHeight(250)
+        self.preview_card.setMinimumHeight(340)
         workspace_layout.addWidget(self.preview_card)
         main_layout.addWidget(self.workspace)
 

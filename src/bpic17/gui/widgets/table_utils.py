@@ -1,6 +1,43 @@
 from __future__ import annotations
 
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableView
+from PySide6.QtCore import QEvent, QObject, Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QApplication,
+    QHeaderView,
+    QScrollArea,
+    QTableView,
+)
+
+
+class _WheelPassThroughFilter(QObject):
+    """Forward wheel events to an ancestor QScrollArea at scroll boundaries."""
+
+    def __init__(self, table: QTableView) -> None:
+        super().__init__(table)
+        self._table = table
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802 (Qt naming)
+        if event.type() != QEvent.Type.Wheel:
+            return False
+        vbar = self._table.verticalScrollBar()
+        delta = event.angleDelta().y()
+        at_limit = (
+            vbar is None
+            or vbar.maximum() == 0
+            or (delta > 0 and vbar.value() <= vbar.minimum())
+            or (delta < 0 and vbar.value() >= vbar.maximum())
+        )
+        if not at_limit:
+            return False
+
+        parent = self._table.parentWidget()
+        while parent is not None and not isinstance(parent, QScrollArea):
+            parent = parent.parentWidget()
+        if parent is not None and parent.verticalScrollBar().maximum() > 0:
+            QApplication.sendEvent(parent.viewport(), event)
+            return True
+        return False
 
 
 def configure_table(
@@ -17,6 +54,7 @@ def configure_table(
     table.setShowGrid(False)
     table.setWordWrap(False)
     table.setSortingEnabled(sortable)
+    table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
     table.verticalHeader().setVisible(False)
     table.verticalHeader().setDefaultSectionSize(row_height)
     table.horizontalHeader().setHighlightSections(False)
@@ -27,6 +65,10 @@ def configure_table(
         header.setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         header.setMinimumSectionSize(80)
         header.setStretchLastSection(True)
+    if getattr(table, "_wheel_pass_filter", None) is None:
+        filt = _WheelPassThroughFilter(table)
+        table._wheel_pass_filter = filt  # type: ignore[attr-defined]
+        table.viewport().installEventFilter(filt)
     return table
 
 

@@ -975,7 +975,7 @@ class DiscoveryPanel(QWidget):
         self.history_table.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAsNeeded
         )
-        self.history_table.setMinimumHeight(210)
+        self.history_table.setMinimumHeight(260)
         self.history_card.add_widget(self.history_table)
 
         layout.addWidget(self.history_card)

@@ -51,7 +51,7 @@ class OverviewPanel(QWidget):
         return self._runner
 
     def _build_ui(self) -> None:
-        layout = use_scroll_page(self)
+        layout = use_scroll_page(self, content_min_height=920)
 
         self.header = PageHeader(
             "Statistik Proses",
@@ -170,6 +170,7 @@ class OverviewPanel(QWidget):
         )
         self.tables_tabs = QTabWidget(self.detail_card)
         self.tables_tabs.setObjectName("overviewTables")
+        self.tables_tabs.setMinimumHeight(380)
 
         self.activity_model = DataFrameTableModel(parent=self)
         self.activity_table = QTableView(self)

@@ -69,7 +69,7 @@ class DatasetPanel(QWidget):
         return self._last_error
 
     def _build_ui(self) -> None:
-        layout = use_scroll_page(self, content_min_height=760)
+        layout = use_scroll_page(self, content_min_height=880)
 
         self.header = PageHeader(
             "Dataset",
@@ -178,7 +178,7 @@ class DatasetPanel(QWidget):
         self.attributes_table.setObjectName("attributesTable")
         self.attributes_table.setModel(self.attributes_model)
         configure_table(self.attributes_table)
-        self.attributes_table.setMinimumHeight(150)
+        self.attributes_table.setMinimumHeight(280)
         self.attributes_card.add_widget(self.attributes_table, 1)
         layout.addWidget(self.attributes_card, 1)
 
