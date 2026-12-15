@@ -7,6 +7,7 @@ consumed by the selectors below.
 """
 from __future__ import annotations
 
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
 # ---------------------------------------------------------------------------
@@ -15,8 +16,9 @@ from PySide6.QtWidgets import QApplication
 APP_NAME = "Process Miner"
 APP_TAGLINE = "Event log analyzer"
 APP_DESCRIPTION = (
-    "Aplikasi process mining untuk menganalisis event log XES: ringkasan "
-    "proses, filter, eksplorasi case, ekspor, dan studi kasus."
+    "Aplikasi process mining umum untuk menganalisis event log XES: "
+    "statistik proses, filter multi-mode, eksplorasi case & varian, "
+    "process discovery, evaluasi kualitas model, dan ekspor data."
 )
 
 # ---------------------------------------------------------------------------
@@ -138,14 +140,14 @@ SPACING: dict[str, int] = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24}
 RADIUS: dict[str, int] = {"sm": 4, "md": 6, "lg": 10}
 
 FONTS: dict[str, int] = {
-    "page_title": 16,
-    "section_title": 11,
-    "subtitle": 9,
-    "body": 9,
-    "caption": 8,
+    "page_title": 18,
+    "section_title": 12,
+    "subtitle": 10,
+    "body": 10,
+    "caption": 9,
 }
 
-FONT_FAMILY = '"Segoe UI", "Segoe UI Variable", "Arial", sans-serif'
+FONT_FAMILY = '"Segoe UI", Arial, sans-serif'
 
 
 def theme_tokens(theme: str | None = None) -> dict[str, str]:
@@ -305,7 +307,7 @@ QLabel#sidebarAppTagline {{
 
 QLabel#sidebarGroupLabel {{
     color: {c["sidebar_text_muted"]};
-    font-size: 7.5pt;
+    font-size: 8.5pt;
     font-weight: 700;
     letter-spacing: 1px;
 }}
@@ -325,7 +327,7 @@ QListWidget#navigationList {{
 }}
 
 QListWidget#navigationList::item {{
-    padding: 8px 14px 8px 18px;
+    padding: 9px 14px 9px 18px;
     border-left: 4px solid transparent;
     color: {c["sidebar_text"]};
     margin: 1px 0px;
@@ -362,11 +364,12 @@ QMenuBar {{
     background-color: {c["surface"]};
     border-bottom: 1px solid {c["border"]};
     color: {c["text"]};
-    padding: 2px 8px;
+    padding: 3px 8px;
+    min-height: 28px;
 }}
 
 QMenuBar::item {{
-    padding: 5px 10px;
+    padding: 6px 12px;
     border-radius: 4px;
     background: transparent;
 }}
@@ -596,7 +599,7 @@ QLabel#statIcon {{
 }}
 
 QLabel#statLabel {{
-    font-size: 8pt;
+    font-size: {FONTS["caption"]}pt;
     color: {c["text_subtle"]};
     font-weight: 600;
 }}
@@ -911,7 +914,7 @@ QComboBox {{
     background-color: {c["surface"]};
     border: 1px solid {c["border_strong"]};
     border-radius: {RADIUS["md"]}px;
-    padding: 6px 10px;
+    padding: 6px 32px 6px 10px;
     color: {c["text"]};
     font-size: {FONTS["body"]}pt;
     min-width: 140px;
@@ -931,8 +934,20 @@ QComboBox:disabled {{
 }}
 
 QComboBox::drop-down {{
-    border: none;
-    width: 22px;
+    subcontrol-origin: padding;
+    subcontrol-position: top right;
+    width: 26px;
+    border-left: 1px solid {c["border"]};
+    border-top-right-radius: {RADIUS["md"]}px;
+    border-bottom-right-radius: {RADIUS["md"]}px;
+}}
+
+QComboBox::down-arrow {{
+    width: 0;
+    height: 0;
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    border-top: 6px solid {c["text_muted"]};
 }}
 
 QComboBox QAbstractItemView {{
@@ -1051,7 +1066,7 @@ QTableView:focus {{
 QHeaderView::section {{
     background-color: {c["header_bg"]};
     color: {c["text"]};
-    padding: 7px 8px;
+    padding: 8px 10px;
     border: none;
     border-right: 1px solid {c["border"]};
     border-bottom: 1px solid {c["border"]};
@@ -1219,6 +1234,7 @@ def set_theme(app: QApplication, theme: str) -> str:
     name = theme if theme in THEMES else "light"
     _active_theme = name
     app.setProperty("processMinerTheme", name)
+    app.setFont(QFont("Segoe UI", FONTS["body"]))
     app.setStyleSheet(get_stylesheet(name))
     return name
 

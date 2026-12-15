@@ -18,24 +18,20 @@ from tests.helpers import make_log
 
 SIDEBAR_PAGE_LABELS = [
     "Dataset",
+    "Filter",
     "Statistik",
     "Case",
     "Varian",
     "Process Discovery",
-    "Exercise 11.7",
-    "Exercise 11.15",
-    "Exercise 11.18",
-    "Exercise 11.22",
     "Export",
     "About",
 ]
 
-PAGE_LABELS = [*SIDEBAR_PAGE_LABELS, "Filter"]
+PAGE_LABELS = [*SIDEBAR_PAGE_LABELS]
 
 NAV_GROUP_HEADERS = [
     "DATA",
     "ANALISIS",
-    "STUDI KASUS BPIC17",
     "LAINNYA",
 ]
 

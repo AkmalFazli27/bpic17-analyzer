@@ -51,11 +51,11 @@ class OverviewPanel(QWidget):
         return self._runner
 
     def _build_ui(self) -> None:
-        layout = use_scroll_page(self)
+        layout = use_scroll_page(self, content_min_height=920)
 
         self.header = PageHeader(
-            "Overview",
-            "Ringkasan metrik proses: volume case, event, cycle time, dan distribusi aktivitas.",
+            "Statistik Proses",
+            "Ringkasan volume case, event, rata-rata cycle time, dan distribusi aktivitas dari log aktif.",
             self,
         )
         layout.addWidget(self.header)
@@ -79,8 +79,8 @@ class OverviewPanel(QWidget):
             icon="▥",
             title="Belum ada data untuk diringkas",
             description=(
-                "Impor event log terlebih dahulu. Overview akan menghitung "
-                "case, event, durasi, dan aktivitas secara otomatis."
+                "Impor event log di halaman Dataset terlebih dahulu. Statistik Proses "
+                "akan menghitung jumlah case, event, durasi, dan distribusi aktivitas secara otomatis."
             ),
             action_text="Buka halaman Dataset",
             parent=self,
@@ -170,6 +170,7 @@ class OverviewPanel(QWidget):
         )
         self.tables_tabs = QTabWidget(self.detail_card)
         self.tables_tabs.setObjectName("overviewTables")
+        self.tables_tabs.setMinimumHeight(380)
 
         self.activity_model = DataFrameTableModel(parent=self)
         self.activity_table = QTableView(self)

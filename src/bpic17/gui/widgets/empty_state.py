@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 
 class EmptyState(QWidget):
@@ -20,10 +20,14 @@ class EmptyState(QWidget):
         super().__init__(parent)
         self.setObjectName("emptyState")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum
+        )
+        self.setMinimumHeight(230)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(8)
+        layout.setContentsMargins(28, 26, 28, 26)
+        layout.setSpacing(10)
         layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
         self.icon_label = QLabel(icon, self)
@@ -41,10 +45,15 @@ class EmptyState(QWidget):
         self.description_label.setObjectName("emptyStateDesc")
         self.description_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.description_label.setWordWrap(True)
+        self.description_label.setMaximumWidth(580)
+        self.description_label.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum
+        )
         layout.addWidget(self.description_label)
 
         self.action_button: QPushButton | None = None
         if action_text:
+            layout.addSpacing(6)
             self.action_button = QPushButton(action_text, self)
             self.action_button.setProperty("variant", "primary")
             self.action_button.setCursor(Qt.CursorShape.PointingHandCursor)

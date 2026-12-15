@@ -11,27 +11,19 @@ from PySide6.QtWidgets import (
 )
 
 from bpic17 import config
-from bpic17.explorer.case_detail import case_memberships
+from bpic17.explorer.case_detail import get_case_events
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.case_table import CaseTable
 from bpic17.gui.widgets.empty_state import EmptyState
 from bpic17.gui.widgets.page_header import PageHeader
+from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.timeline_view import TimelineView
 from bpic17.gui.workers import WorkerRunner
 
 
-def _set_badge(badge: QLabel, text: str, state: str) -> None:
-    badge.setText(text)
-    badge.setProperty("state", state)
-    style = badge.style()
-    if style is not None:
-        style.unpolish(badge)
-        style.polish(badge)
-
-
 class ExplorerPanel(QWidget):
-    """Case Explorer panel integrating CaseTable, TimelineView, and membership checks."""
+    """Case Explorer panel integrating CaseTable, case summary, and TimelineView."""
 
     dataset_requested = Signal()
 
@@ -49,7 +41,6 @@ class ExplorerPanel(QWidget):
         self._build_ui()
 
         self.state.dataset_changed.connect(self._on_dataset_changed)
-        self.state.results_changed.connect(self._on_results_changed)
         self._on_dataset_changed()
 
     @property
@@ -61,13 +52,12 @@ class ExplorerPanel(QWidget):
         return self._selected_case_id
 
     def _build_ui(self) -> None:
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 20, 24, 20)
-        layout.setSpacing(16)
+        layout = use_scroll_page(self)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         self.header = PageHeader(
-            "Explorer",
-            "Telusuri case, cari ID, periksa trace event, dan lihat keanggotaan hasil analisis.",
+            "Case Explorer",
+            "Cari ID case di tabel kiri, lalu klik salah satu case untuk melihat ringkasan atribut dan urutan trace event-nya.",
             self,
         )
         layout.addWidget(self.header)
@@ -93,11 +83,12 @@ class ExplorerPanel(QWidget):
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.splitter.setObjectName("explorerSplitter")
         self.splitter.setHandleWidth(2)
+        self.splitter.setMinimumHeight(660)
 
         # Left: Case table
         left_card = SectionCard(
             "Daftar Case",
-            "Klik satu case untuk melihat trace dan status keanggotaan.",
+            "Klik satu case untuk melihat ringkasan dan trace event.",
             self.splitter,
         )
         self.case_table = CaseTable(parent=left_card)
@@ -106,56 +97,51 @@ class ExplorerPanel(QWidget):
         left_card.add_widget(self.case_table, 1)
         self.splitter.addWidget(left_card)
 
-        # Right: Membership status & Timeline
+        # Right: Case summary & Timeline
         right_container = QWidget(self.splitter)
         right_layout = QVBoxLayout(right_container)
         right_layout.setContentsMargins(0, 0, 0, 0)
         right_layout.setSpacing(12)
 
-        self.membership_group = SectionCard(
-            "Status Keanggotaan Analisis",
-            "Case yang lolos kriteria latihan yang sudah dijalankan.",
+        self.summary_group = SectionCard(
+            "Ringkasan Case",
+            "Informasi jumlah event, durasi, titik awal/akhir, dan resource pada case terpilih.",
             right_container,
         )
-        mem_layout = self.membership_group.body_layout
+        sum_layout = self.summary_group.body_layout
 
-        self.membership_summary = QLabel(
-            "Pilih case untuk melihat keanggotaan.", self.membership_group
+        self.case_summary_label = QLabel(
+            "Pilih case untuk melihat ringkasan.", self.summary_group
         )
-        self.membership_summary.setObjectName("mutedText")
-        self.membership_summary.setWordWrap(True)
-        mem_layout.addWidget(self.membership_summary)
+        self.case_summary_label.setObjectName("mutedText")
+        self.case_summary_label.setWordWrap(True)
+        sum_layout.addWidget(self.case_summary_label)
 
-        badge_row = QHBoxLayout()
-        badge_row.setSpacing(10)
+        metrics_row = QHBoxLayout()
+        metrics_row.setSpacing(14)
 
-        def _make_badge(label_text: str, obj_name: str) -> tuple[QWidget, QLabel]:
-            container = QWidget(self.membership_group)
+        def _make_metric(label_text: str) -> QLabel:
+            container = QWidget(self.summary_group)
             cl = QVBoxLayout(container)
             cl.setContentsMargins(0, 0, 0, 0)
             cl.setSpacing(2)
             lbl_title = QLabel(label_text, container)
             lbl_title.setObjectName("captionText")
             cl.addWidget(lbl_title)
-            badge = QLabel("-", container)
-            badge.setObjectName("membershipBadge")
-            badge.setProperty("state", "pending")
-            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            cl.addWidget(badge)
-            return container, badge
+            val = QLabel("-", container)
+            val.setObjectName("valueText")
+            val.setWordWrap(True)
+            cl.addWidget(val)
+            metrics_row.addWidget(container, 1)
+            return val
 
-        _, self.member_11_7 = _make_badge("Exercise 11.7", "member117Label")
-        _, self.member_11_15 = _make_badge("Exercise 11.15", "member1115Label")
-        _, self.member_11_18 = _make_badge("Exercise 11.18", "member1118Label")
-        _, self.member_11_22 = _make_badge("Exercise 11.22", "member1122Label")
-
-        badge_row.addWidget(self.member_11_7.parentWidget())
-        badge_row.addWidget(self.member_11_15.parentWidget())
-        badge_row.addWidget(self.member_11_18.parentWidget())
-        badge_row.addWidget(self.member_11_22.parentWidget())
-        badge_row.addStretch(1)
-        mem_layout.addLayout(badge_row)
-        right_layout.addWidget(self.membership_group)
+        self.case_events_value = _make_metric("Jumlah Event")
+        self.case_duration_value = _make_metric("Durasi Case")
+        self.case_start_value = _make_metric("Aktivitas Awal")
+        self.case_end_value = _make_metric("Aktivitas Akhir")
+        self.case_resources_value = _make_metric("Resource Unik")
+        sum_layout.addLayout(metrics_row)
+        right_layout.addWidget(self.summary_group)
 
         timeline_card = SectionCard(
             "Trace Case",
@@ -164,6 +150,7 @@ class ExplorerPanel(QWidget):
         )
         self.timeline_view = TimelineView(parent=timeline_card)
         self.timeline_view.setObjectName("explorerTimeline")
+        self.timeline_view.setMinimumHeight(460)
         timeline_card.add_widget(self.timeline_view, 1)
         right_layout.addWidget(timeline_card, 1)
 
@@ -181,78 +168,63 @@ class ExplorerPanel(QWidget):
             self.timeline_view.load_case(self.state.df, case_id)
         else:
             self.timeline_view.clear()
-        self._refresh_membership()
+        self._refresh_case_summary()
 
-    def _refresh_membership(self) -> None:
+    def _refresh_case_summary(self) -> None:
         case_id = self._selected_case_id
         if not case_id or not self.state.has_dataset or self.state.df is None:
-            self.membership_summary.setText(
-                "Pilih case untuk melihat keanggotaan."
-            )
-            for badge in (
-                self.member_11_7,
-                self.member_11_15,
-                self.member_11_18,
-                self.member_11_22,
+            self.case_summary_label.setText("Pilih case untuk melihat ringkasan.")
+            for lbl in (
+                self.case_events_value,
+                self.case_duration_value,
+                self.case_start_value,
+                self.case_end_value,
+                self.case_resources_value,
             ):
-                _set_badge(badge, "-", "pending")
+                lbl.setText("-")
             return
 
-        all_results = self.state.all_results()
-        if not all_results:
-            self.membership_summary.setText(
-                "Belum ada analisis yang dijalankan. Jalankan latihan "
-                "(11.7, 11.15, 11.18, 11.22) untuk melihat status keanggotaan."
-            )
-            for badge in (
-                self.member_11_7,
-                self.member_11_15,
-                self.member_11_18,
-                self.member_11_22,
+        events = get_case_events(self.state.df, case_id)
+        if events.empty:
+            self.case_summary_label.setText(f"Case {case_id} tidak memiliki event.")
+            for lbl in (
+                self.case_events_value,
+                self.case_duration_value,
+                self.case_start_value,
+                self.case_end_value,
+                self.case_resources_value,
             ):
-                _set_badge(badge, "Belum dijalankan", "pending")
+                lbl.setText("-")
             return
 
-        matching_codes = case_memberships(self.state.df, case_id, all_results)
+        n_events = len(events)
+        first_act = str(events["activity"].iloc[0])
+        last_act = str(events["activity"].iloc[-1])
 
-        if matching_codes:
-            self.membership_summary.setText(
-                "Lolos kriteria: " + ", ".join(matching_codes)
-            )
-        else:
-            self.membership_summary.setText(
-                "Tidak memenuhi kriteria dari analisis yang sudah dijalankan."
-            )
-
-        res_11_7 = self.state.results_for("11.7")
-        if res_11_7:
-            m_11_7 = [code for code in matching_codes if code.startswith("11.7")]
-            if m_11_7:
-                _set_badge(
-                    self.member_11_7,
-                    f"Lolos ({', '.join(m_11_7)})",
-                    "pass",
-                )
+        ts = pd.to_datetime(events["timestamp"], errors="coerce", utc=True).dropna()
+        if len(ts) >= 2:
+            dur_seconds = max(0.0, float((ts.max() - ts.min()).total_seconds()))
+            if dur_seconds >= 86400:
+                dur_str = f"{dur_seconds / 86400:.2f} hari"
+            elif dur_seconds >= 3600:
+                dur_str = f"{dur_seconds / 3600:.2f} jam"
+            elif dur_seconds >= 60:
+                dur_str = f"{dur_seconds / 60:.1f} menit"
             else:
-                _set_badge(self.member_11_7, "Tidak lolos", "fail")
+                dur_str = f"{dur_seconds:.0f} detik"
         else:
-            _set_badge(self.member_11_7, "Belum dijalankan", "pending")
+            dur_str = "0 detik"
 
-        def _update(badge: QLabel, code: str) -> None:
-            if code in self.state.results_by_code:
-                if code in matching_codes:
-                    _set_badge(badge, "Lolos", "pass")
-                else:
-                    _set_badge(badge, "Tidak lolos", "fail")
-            else:
-                _set_badge(badge, "Belum dijalankan", "pending")
+        res_series = events["resource"].dropna().astype(str)
+        res_series = res_series[res_series.str.strip() != ""]
+        n_res = int(res_series.nunique())
 
-        _update(self.member_11_15, "11.15")
-        _update(self.member_11_18, "11.18")
-        _update(self.member_11_22, "11.22")
-
-    def _on_results_changed(self, code: str) -> None:
-        self._refresh_membership()
+        self.case_summary_label.setText(f"Case ID: {case_id}")
+        self.case_events_value.setText(f"{n_events:,}")
+        self.case_duration_value.setText(dur_str)
+        self.case_start_value.setText(first_act)
+        self.case_end_value.setText(last_act)
+        self.case_resources_value.setText(f"{n_res:,}" if n_res else "-")
 
     def _on_dataset_changed(self) -> None:
         self._selected_case_id = None
@@ -285,4 +257,4 @@ class ExplorerPanel(QWidget):
             else:
                 self.status_label.setText("Belum ada dataset yang dimuat.")
 
-        self._refresh_membership()
+        self._refresh_case_summary()

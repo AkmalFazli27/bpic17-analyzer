@@ -30,10 +30,6 @@ from PySide6.QtWidgets import (
 from bpic17.gui.panels.about_panel import AboutPanel
 from bpic17.gui.panels.dataset_panel import DatasetPanel
 from bpic17.gui.panels.discovery_panel import DiscoveryPanel
-from bpic17.gui.panels.ex_11_15_panel import Ex1115Panel
-from bpic17.gui.panels.ex_11_18_panel import Ex1118Panel
-from bpic17.gui.panels.ex_11_22_panel import Ex1122Panel
-from bpic17.gui.panels.ex_11_7_panel import Ex117Panel
 from bpic17.gui.panels.explorer_panel import ExplorerPanel
 from bpic17.gui.panels.export_panel import ExportPanel
 from bpic17.gui.panels.filter_panel import FilterPanel
@@ -53,6 +49,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
         "DATA",
         (
             ("Dataset", "database", DatasetPanel, "Impor dan periksa event log XES"),
+            ("Filter", "filter", FilterPanel, "Saring event log dengan 6 mode filter"),
         ),
     ),
     (
@@ -70,38 +67,9 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
         ),
     ),
     (
-        "STUDI KASUS BPIC17",
-        (
-            (
-                "Exercise 11.7",
-                "ex_11_7",
-                Ex117Panel,
-                "Total case, cycle time, accepted, refused, cancelled",
-            ),
-            (
-                "Exercise 11.15",
-                "ex_11_15",
-                Ex1115Panel,
-                "Minimal dua complete W_Assess Potential Fraud",
-            ),
-            (
-                "Exercise 11.18",
-                "ex_11_18",
-                Ex1118Panel,
-                "Dua complete oleh resource yang sama",
-            ),
-            (
-                "Exercise 11.22",
-                "ex_11_22",
-                Ex1122Panel,
-                "O_Cancelled kemudian diikuti O_Accepted",
-            ),
-        ),
-    ),
-    (
         "LAINNYA",
         (
-            ("Export", "export", ExportPanel, "Ekspor hasil analisis ke CSV"),
+            ("Export", "export", ExportPanel, "Ekspor event log, statistik, dan varian ke CSV"),
             ("About", "info", AboutPanel, "Informasi aplikasi dan lingkungan"),
         ),
     ),
@@ -117,7 +85,7 @@ class _SidebarHeader(QWidget):
         super().__init__(parent)
         self.setObjectName("sidebarHeader")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setFixedHeight(68)
+        self.setMinimumHeight(74)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 12, 12, 10)
@@ -220,10 +188,6 @@ class MainWindow(QMainWindow):
 
         self.dataset_panel = DatasetPanel(self.state, self.worker_runner)
         self.overview_panel = OverviewPanel(self.state, self.worker_runner)
-        self.ex_11_7_panel = Ex117Panel(self.state, self.worker_runner)
-        self.ex_11_15_panel = Ex1115Panel(self.state, self.worker_runner)
-        self.ex_11_18_panel = Ex1118Panel(self.state, self.worker_runner)
-        self.ex_11_22_panel = Ex1122Panel(self.state, self.worker_runner)
         self.explorer_panel = ExplorerPanel(self.state, self.worker_runner)
         self.variants_panel = VariantsPanel(self.state, self.worker_runner)
         self.discovery_panel = DiscoveryPanel(self.state, self.worker_runner)
@@ -237,10 +201,6 @@ class MainWindow(QMainWindow):
             "Case": self.explorer_panel,
             "Varian": self.variants_panel,
             "Process Discovery": self.discovery_panel,
-            "Exercise 11.7": self.ex_11_7_panel,
-            "Exercise 11.15": self.ex_11_15_panel,
-            "Exercise 11.18": self.ex_11_18_panel,
-            "Exercise 11.22": self.ex_11_22_panel,
             "Export": self.export_panel,
             "Filter": self.filter_panel,
             "About": self.about_panel,
@@ -252,7 +212,7 @@ class MainWindow(QMainWindow):
             header.setFlags(Qt.ItemFlag.NoItemFlags)
             header.setForeground(QColor("#93C5FD"))
             header_font = QFont(self.navigation_list.font())
-            header_font.setPointSizeF(7.5)
+            header_font.setPointSizeF(8.5)
             header_font.setBold(True)
             header_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.0)
             header.setFont(header_font)
@@ -284,10 +244,6 @@ class MainWindow(QMainWindow):
                 self.pages[label] = page
                 self._nav_index_by_label[label] = self.navigation_list.count() - 1
 
-        # FilterPanel lives in page_stack and is opened via FilterDrawer -> "Kelola di halaman Filter"
-        self.page_stack.addWidget(self.filter_panel)
-        self.pages["Filter"] = self.filter_panel
-
         self.overview_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
         )
@@ -300,14 +256,15 @@ class MainWindow(QMainWindow):
         self.variants_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
         )
+        self.variants_panel.case_requested.connect(self._open_case_in_explorer)
         self.discovery_panel.dataset_requested.connect(
             lambda: self.show_page("Dataset")
         )
         self.discovery_panel.filter_requested.connect(
             lambda: self.show_page("Filter")
         )
-        self.export_panel.exercise_requested.connect(
-            lambda: self.show_page("Exercise 11.7")
+        self.export_panel.dataset_requested.connect(
+            lambda: self.show_page("Dataset")
         )
 
         sidebar = _SidebarContainer(self.navigation_list, container)
@@ -519,6 +476,10 @@ class MainWindow(QMainWindow):
             original_cases, original_events = self._count_df(raw_df)
         active_cases, active_events = self._count_df(active_df)
         return active_cases, active_events, original_cases, original_events
+
+    def _open_case_in_explorer(self, case_id: str) -> None:
+        self.show_page("Case")
+        self.explorer_panel.select_case(case_id)
 
     def _format_log_counts(
         self,

@@ -23,13 +23,18 @@ class ColumnMappingDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Pemetaan Kolom XES")
+        self.setMinimumWidth(460)
 
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(12)
+
         description = QLabel(message, self)
         description.setWordWrap(True)
         layout.addWidget(description)
 
         form = QFormLayout()
+        form.setSpacing(10)
         self._fields: list[QComboBox] = []
         for label, (_, source) in zip(("Case ID", "Aktivitas", "Timestamp"), mapping.items()):
             combo = QComboBox(self)
@@ -41,7 +46,18 @@ class ColumnMappingDialog(QDialog):
             form.addRow(label, combo)
         layout.addLayout(form)
 
+        note = QLabel(
+            "Catatan: 3 kolom di atas adalah kolom wajib process mining. "
+            "Atribut lain (seperti org:resource atau lifecycle:transition) tetap dimuat otomatis. "
+            "Jika sudah sesuai, klik Batal.",
+            self,
+        )
+        note.setObjectName("captionText")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
         self._error = QLabel(self)
+        self._error.setProperty("role", "danger")
         self._error.setWordWrap(True)
         layout.addWidget(self._error)
         self._buttons = QDialogButtonBox(

@@ -133,7 +133,7 @@ def test_tahap1_exercises_synthetic_regression(tmp_path):
     assert csv_out.is_file()
 
 
-def test_tahap1_gui_exercise_panels_still_work_alongside_discovery(qt_app):
+def test_tahap1_gui_main_window_generalized_alongside_discovery(qt_app):
     pytest.importorskip("PySide6")
     from bpic17.gui.main_window import MainWindow
     from bpic17.models import LogInfo
@@ -150,6 +150,7 @@ def test_tahap1_gui_exercise_panels_still_work_alongside_discovery(qt_app):
 
     window = MainWindow()
     try:
+        assert not hasattr(window, "ex_11_7_panel")
         window.state.set_dataset(df, info)
         assert wait_until(
             qt_app,
@@ -157,24 +158,9 @@ def test_tahap1_gui_exercise_panels_still_work_alongside_discovery(qt_app):
             lambda: window.state.overview is not None,
         )
 
-        window.show_page("Exercise 11.7")
-        window.ex_11_7_panel.run_analysis()
-        assert wait_until(
-            qt_app,
-            window.worker_runner,
-            lambda: not window.ex_11_7_panel.is_running
-            and len(window.state.results_for("11.7")) == 5,
-        )
-
-        window.show_page("Exercise 11.18")
-        window.ex_11_18_panel.run_analysis()
-        assert wait_until(
-            qt_app,
-            window.worker_runner,
-            lambda: not window.ex_11_18_panel.is_running
-            and len(window.state.results_for("11.18")) == 1,
-        )
-        assert window.state.results_for("11.18")[0].n_cases == 1
+        window.show_page("Statistik")
+        window.show_page("Process Discovery")
+        assert window.page_stack.currentWidget() is window.discovery_panel
     finally:
         window.close()
 

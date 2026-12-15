@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pandas as pd
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QCheckBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
@@ -14,21 +14,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from bpic17.export.exporter import export_cases, export_summary
-from bpic17.gui.state import AppState
+from bpic17.core.overview import build_overview
+from bpic17.filters.variation_filter import extract_variants
+from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.empty_state import EmptyState
 from bpic17.gui.widgets.info_banner import InfoBanner
 from bpic17.gui.widgets.page_header import PageHeader
 from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.workers import WorkerRunner
-from bpic17.models import AnalysisResult
 
 
 class ExportPanel(QWidget):
-    """Panel for exporting analysis results and cases to CSV."""
+    """Panel for exporting active event logs, process summaries, and variants to CSV."""
 
-    exercise_requested = Signal()
+    dataset_requested = Signal()
 
     def __init__(
         self,
@@ -42,9 +42,9 @@ class ExportPanel(QWidget):
         self._last_error = ""
 
         self._build_ui()
-        self.state.dataset_changed.connect(self._on_results_changed)
-        self.state.results_changed.connect(self._on_results_changed)
-        self._on_results_changed()
+        self.state.dataset_changed.connect(self._on_dataset_changed)
+        self.state.overview_changed.connect(self._on_dataset_changed)
+        self._on_dataset_changed()
 
     @property
     def runner(self) -> WorkerRunner:
@@ -58,14 +58,14 @@ class ExportPanel(QWidget):
         layout = use_scroll_page(self, content_min_height=620)
 
         self.header = PageHeader(
-            "Export",
-            "Ekspor ringkasan hasil analisis atau daftar case beserta evidence ke CSV.",
+            "Export Data",
+            "Simpan event log aktif (termasuk efek filter), ringkasan statistik proses, atau daftar varian trace ke file CSV.",
             self,
         )
         layout.addWidget(self.header)
 
         self.status_label = QLabel(
-            "Belum ada hasil analisis yang siap diekspor.", self
+            "Belum ada dataset yang siap diekspor.", self
         )
         self.status_label.setObjectName("mutedText")
         self.status_label.setWordWrap(True)
@@ -73,15 +73,15 @@ class ExportPanel(QWidget):
 
         self.empty_state = EmptyState(
             icon="⇩",
-            title="Belum ada hasil untuk diekspor",
+            title="Belum ada data untuk diekspor",
             description=(
-                "Jalankan salah satu latihan terlebih dahulu. Hasil analisis "
-                "akan tersedia di halaman ini untuk diekspor ke CSV."
+                "Impor dataset XES terlebih dahulu. Setelah itu kamu dapat "
+                "mengekspor event log aktif (hasil filter), statistik, dan varian ke CSV."
             ),
-            action_text="Buka Exercise 11.7",
+            action_text="Buka halaman Dataset",
             parent=self,
         )
-        self.empty_state.action_clicked.connect(self.exercise_requested)
+        self.empty_state.action_clicked.connect(self.dataset_requested)
         layout.addWidget(self.empty_state)
 
         self.content = QWidget(self)
@@ -89,65 +89,77 @@ class ExportPanel(QWidget):
         content_layout.setContentsMargins(0, 0, 0, 0)
         content_layout.setSpacing(16)
 
-        summary_card = SectionCard(
-            "Ekspor Ringkasan Semua Analisis",
-            "Satu baris per hasil analisis, siap dibuka di spreadsheet.",
+        log_card = SectionCard(
+            "Ekspor Event Log Aktif",
+            "Menyimpan seluruh event dari dataset aktif (termasuk efek filter yang sedang diterapkan).",
             self.content,
         )
-        summary_desc = QLabel(
-            "Format CSV (UTF-8 BOM). Kolom: kode, judul, aturan, n_cases, "
-            "denominator, persentase, mean_cycle_days, notes.",
-            summary_card,
+        log_desc = QLabel(
+            "Format CSV (UTF-8 BOM) dengan seluruh kolom atribut yang tersedia pada log aktif.",
+            log_card,
         )
-        summary_desc.setObjectName("mutedText")
-        summary_desc.setWordWrap(True)
-        summary_card.add_widget(summary_desc)
+        log_desc.setObjectName("mutedText")
+        log_desc.setWordWrap(True)
+        log_card.add_widget(log_desc)
 
-        self.export_summary_button = QPushButton(
-            "Ekspor Ringkasan CSV...", summary_card
+        self.export_log_button = QPushButton(
+            "Ekspor Event Log CSV...", log_card
         )
-        self.export_summary_button.setProperty("variant", "primary")
-        self.export_summary_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.export_summary_button.setToolTip("Simpan ringkasan semua analisis")
-        self.export_summary_button.clicked.connect(self.export_summary_dialog)
-        summary_card.add_widget(self.export_summary_button)
-        content_layout.addWidget(summary_card)
+        self.export_log_button.setProperty("variant", "primary")
+        self.export_log_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_log_button.setToolTip("Simpan event log aktif ke file CSV")
+        self.export_log_button.clicked.connect(self.export_log_dialog)
+        log_card.add_widget(self.export_log_button)
+        content_layout.addWidget(log_card)
 
-        cases_card = SectionCard(
-            "Ekspor Kasus & Evidence per Latihan",
-            "Pilih satu hasil analisis, lalu tentukan apakah evidence disertakan.",
+        overview_card = SectionCard(
+            "Ekspor Statistik Proses",
+            "Pilih jenis ringkasan statistik yang ingin disimpan ke spreadsheet.",
             self.content,
         )
         combo_row = QHBoxLayout()
         combo_row.setContentsMargins(0, 0, 0, 0)
         combo_row.setSpacing(8)
-        combo_lbl = QLabel("Hasil analisis", cases_card)
+        combo_lbl = QLabel("Jenis ringkasan", overview_card)
         combo_lbl.setObjectName("mutedText")
         combo_row.addWidget(combo_lbl)
-        self.exercise_combo = QComboBox(cases_card)
-        self.exercise_combo.setObjectName("exportExerciseCombo")
-        self.exercise_combo.setToolTip("Pilih hasil analisis yang akan diekspor")
-        combo_row.addWidget(self.exercise_combo, 1)
-        cases_card.add_layout(combo_row)
+        self.overview_combo = QComboBox(overview_card)
+        self.overview_combo.setObjectName("exportOverviewCombo")
+        self.overview_combo.addItem("Distribusi Aktivitas", userData="activities")
+        self.overview_combo.addItem("Durasi per Case (hari)", userData="durations")
+        combo_row.addWidget(self.overview_combo, 1)
+        overview_card.add_layout(combo_row)
 
-        self.include_evidence_check = QCheckBox(
-            "Sertakan kolom bukti (evidence)", cases_card
+        self.export_overview_button = QPushButton(
+            "Ekspor Statistik CSV...", overview_card
         )
-        self.include_evidence_check.setObjectName("includeEvidenceCheck")
-        self.include_evidence_check.setChecked(True)
-        self.include_evidence_check.setToolTip(
-            "Jika aktif, ekspor menyertakan detail event pendukung"
-        )
-        cases_card.add_widget(self.include_evidence_check)
+        self.export_overview_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_overview_button.setToolTip("Simpan tabel statistik proses ke CSV")
+        self.export_overview_button.clicked.connect(self.export_overview_dialog)
+        overview_card.add_widget(self.export_overview_button)
+        content_layout.addWidget(overview_card)
 
-        self.export_cases_button = QPushButton(
-            "Ekspor Daftar Case CSV...", cases_card
+        variants_card = SectionCard(
+            "Ekspor Daftar Varian Trace",
+            "Menyimpan pola urutan aktivitas beserta jumlah case dan persentasenya.",
+            self.content,
         )
-        self.export_cases_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.export_cases_button.setToolTip("Simpan daftar case hasil analisis")
-        self.export_cases_button.clicked.connect(self.export_cases_dialog)
-        cases_card.add_widget(self.export_cases_button)
-        content_layout.addWidget(cases_card)
+        variants_desc = QLabel(
+            "Kolom: variant_id, case_count, case_pct, trace_length, trace_pattern.",
+            variants_card,
+        )
+        variants_desc.setObjectName("mutedText")
+        variants_desc.setWordWrap(True)
+        variants_card.add_widget(variants_desc)
+
+        self.export_variants_button = QPushButton(
+            "Ekspor Varian CSV...", variants_card
+        )
+        self.export_variants_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_variants_button.setToolTip("Simpan daftar varian trace ke CSV")
+        self.export_variants_button.clicked.connect(self.export_variants_dialog)
+        variants_card.add_widget(self.export_variants_button)
+        content_layout.addWidget(variants_card)
 
         feedback_card = SectionCard("Status Ekspor", "", self.content)
         self.feedback_banner = InfoBanner(
@@ -164,114 +176,165 @@ class ExportPanel(QWidget):
         self.feedback_banner.set_level(level)
         self.feedback_banner.set_message(message)
 
-    def _on_results_changed(self) -> None:
-        results = self.state.all_results()
-        self.exercise_combo.clear()
+    def _on_dataset_changed(self) -> None:
+        df = self.state.df
+        has_data = self.state.has_dataset and df is not None and not df.empty
 
-        if not results:
-            self.status_label.setText(
-                "Belum ada hasil analisis yang siap diekspor. "
-                "Jalankan latihan terlebih dahulu."
+        self.export_log_button.setEnabled(has_data)
+        self.export_overview_button.setEnabled(has_data)
+        self.export_variants_button.setEnabled(has_data)
+        self.overview_combo.setEnabled(has_data)
+
+        if not has_data:
+            if self.state.dataset_status is DatasetStatus.LOADING:
+                self.status_label.setText("Memuat dataset...")
+            else:
+                self.status_label.setText(
+                    "Belum ada dataset yang siap diekspor. Impor dataset terlebih dahulu."
+                )
+            self.empty_state.setVisible(
+                self.state.dataset_status is not DatasetStatus.LOADING
             )
-            self.export_summary_button.setEnabled(False)
-            self.export_cases_button.setEnabled(False)
-            self.exercise_combo.setEnabled(False)
-            self.empty_state.setVisible(True)
             self.content.setVisible(False)
             return
 
+        assert df is not None
         self.status_label.setText(
-            f"Tersedia {len(results)} hasil analisis yang siap diekspor."
+            f"Siap mengekspor {len(df):,} event dari dataset aktif."
         )
-        self.export_summary_button.setEnabled(True)
-        self.export_cases_button.setEnabled(True)
-        self.exercise_combo.setEnabled(True)
         self.empty_state.setVisible(False)
         self.content.setVisible(True)
 
-        for result in results:
-            label = f"[{result.code}] {result.title} ({result.n_cases:,} case)"
-            self.exercise_combo.addItem(label, userData=result)
-
-    def current_selected_result(self) -> AnalysisResult | None:
-        return self.exercise_combo.currentData()
-
-    def export_summary_to_path(self, path: str | Path) -> bool:
-        results = self.state.all_results()
-        if not results:
-            self._last_error = "Tidak ada hasil analisis untuk diekspor."
+    def export_log_to_path(self, path: str | Path) -> bool:
+        df = self.state.df
+        if not self.state.has_dataset or df is None or df.empty:
+            self._last_error = "Tidak ada event log aktif untuk diekspor."
             self._set_feedback(f"Gagal: {self._last_error}", "danger")
             return False
         try:
-            export_summary(results, str(path))
+            target = Path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            df.to_csv(target, index=False, encoding="utf-8-sig")
             self._last_error = ""
             self._set_feedback(
-                f"Sukses: Ringkasan {len(results)} analisis berhasil disimpan ke {path}",
+                f"Sukses: {len(df):,} event berhasil disimpan ke {target}",
                 "success",
             )
             return True
         except Exception as exc:
             self._last_error = str(exc)
-            self._set_feedback(
-                f"Gagal mengekspor ringkasan: {exc}", "danger"
-            )
+            self._set_feedback(f"Gagal mengekspor event log: {exc}", "danger")
             return False
 
-    def export_cases_to_path(
-        self,
-        result: AnalysisResult,
-        path: str | Path,
-        include_evidence: bool = False,
-    ) -> bool:
+    def export_overview_to_path(self, kind: str, path: str | Path) -> bool:
+        df = self.state.df
+        if not self.state.has_dataset or df is None or df.empty:
+            self._last_error = "Tidak ada dataset aktif untuk diekspor."
+            self._set_feedback(f"Gagal: {self._last_error}", "danger")
+            return False
         try:
-            export_cases(result, str(path), include_evidence=include_evidence)
+            overview = self.state.overview or build_overview(df)
+            if kind == "durations":
+                table = overview.case_durations.copy()
+                label = "durasi case"
+            else:
+                table = overview.activity_counts.rename_axis("activity").reset_index(
+                    name="count"
+                )
+                label = "distribusi aktivitas"
+
+            target = Path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            table.to_csv(target, index=False, encoding="utf-8-sig")
             self._last_error = ""
-            evidence_note = "dengan evidence" if include_evidence else "hanya ID"
             self._set_feedback(
-                f"Sukses: {result.n_cases} case [{result.code}] "
-                f"({evidence_note}) berhasil disimpan ke {path}",
+                f"Sukses: Ringkasan {label} ({len(table):,} baris) disimpan ke {target}",
                 "success",
             )
             return True
         except Exception as exc:
             self._last_error = str(exc)
-            self._set_feedback(
-                f"Gagal mengekspor case [{result.code}]: {exc}", "danger"
-            )
+            self._set_feedback(f"Gagal mengekspor statistik: {exc}", "danger")
             return False
 
-    def export_summary_dialog(self) -> str | None:
-        if not self.state.all_results():
+    def export_variants_to_path(self, path: str | Path) -> bool:
+        df = self.state.df
+        if not self.state.has_dataset or df is None or df.empty:
+            self._last_error = "Tidak ada dataset aktif untuk diekspor."
+            self._set_feedback(f"Gagal: {self._last_error}", "danger")
+            return False
+        try:
+            _, variants = extract_variants(df)
+            rows = [
+                {
+                    "variant_id": v.variant_id,
+                    "case_count": v.case_count,
+                    "case_pct": round(v.case_pct, 4),
+                    "trace_length": len(v.activities),
+                    "trace_pattern": " -> ".join(v.activities),
+                }
+                for v in variants
+            ]
+            table = pd.DataFrame(rows)
+            target = Path(path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            table.to_csv(target, index=False, encoding="utf-8-sig")
+            self._last_error = ""
+            self._set_feedback(
+                f"Sukses: {len(variants):,} varian trace berhasil disimpan ke {target}",
+                "success",
+            )
+            return True
+        except Exception as exc:
+            self._last_error = str(exc)
+            self._set_feedback(f"Gagal mengekspor varian: {exc}", "danger")
+            return False
+
+    def export_log_dialog(self) -> str | None:
+        if not self.state.has_dataset or self.state.df is None:
             return None
         file_path, _ = QFileDialog.getSaveFileName(
             self,
-            "Simpan Ringkasan Analisis",
-            "process_mining_analysis_summary.csv",
+            "Simpan Event Log Aktif",
+            "event_log_aktif.csv",
             "CSV Files (*.csv);;All Files (*)",
         )
         if not file_path:
             return None
-        if self.export_summary_to_path(file_path):
+        if self.export_log_to_path(file_path):
             return file_path
         return None
 
-    def export_cases_dialog(self) -> str | None:
-        result = self.current_selected_result()
-        if result is None:
+    def export_overview_dialog(self) -> str | None:
+        if not self.state.has_dataset or self.state.df is None:
             return None
-        clean_code = result.code.replace(".", "_").replace("-", "_")
-        default_name = f"cases_{clean_code}.csv"
+        kind = str(self.overview_combo.currentData() or "activities")
+        default_name = (
+            "durasi_case.csv" if kind == "durations" else "distribusi_aktivitas.csv"
+        )
         file_path, _ = QFileDialog.getSaveFileName(
             self,
-            f"Simpan Kasus Analisis {result.code}",
+            "Simpan Statistik Proses",
             default_name,
             "CSV Files (*.csv);;All Files (*)",
         )
         if not file_path:
             return None
-        include_evidence = self.include_evidence_check.isChecked()
-        if self.export_cases_to_path(
-            result, file_path, include_evidence=include_evidence
-        ):
+        if self.export_overview_to_path(kind, file_path):
+            return file_path
+        return None
+
+    def export_variants_dialog(self) -> str | None:
+        if not self.state.has_dataset or self.state.df is None:
+            return None
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Simpan Daftar Varian Trace",
+            "varian_trace.csv",
+            "CSV Files (*.csv);;All Files (*)",
+        )
+        if not file_path:
+            return None
+        if self.export_variants_to_path(file_path):
             return file_path
         return None

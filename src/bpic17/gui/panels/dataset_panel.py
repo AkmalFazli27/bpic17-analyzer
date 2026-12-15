@@ -69,11 +69,11 @@ class DatasetPanel(QWidget):
         return self._last_error
 
     def _build_ui(self) -> None:
-        layout = use_scroll_page(self, content_min_height=760)
+        layout = use_scroll_page(self, content_min_height=880)
 
         self.header = PageHeader(
             "Dataset",
-            "Impor event log XES, periksa ringkasannya, lalu lanjut ke Overview.",
+            "Impor event log XES, periksa ringkasan di halaman ini, lalu buka Statistik, Case, Varian, atau Process Discovery.",
             self,
         )
         self.import_button = QPushButton("Impor Dataset...", self)
@@ -178,7 +178,7 @@ class DatasetPanel(QWidget):
         self.attributes_table.setObjectName("attributesTable")
         self.attributes_table.setModel(self.attributes_model)
         configure_table(self.attributes_table)
-        self.attributes_table.setMinimumHeight(150)
+        self.attributes_table.setMinimumHeight(280)
         self.attributes_card.add_widget(self.attributes_table, 1)
         layout.addWidget(self.attributes_card, 1)
 
@@ -218,9 +218,9 @@ class DatasetPanel(QWidget):
         steps.setContentsMargins(0, 0, 0, 0)
         steps.setSpacing(8)
         entries = (
-            ("1", "Pilih file", "Format .xes atau .xes.gz"),
-            ("2", "Periksa ringkasan", "Case, event, aktivitas, atribut"),
-            ("3", "Lanjut ke Overview", "Analisis siap dijalankan"),
+            ("1", "Impor Dataset", "Klik 'Impor Dataset...' di kanan atas (.xes / .xes.gz)"),
+            ("2", "Periksa Ringkasan", "6 kartu metrik & tabel atribut tampil di bawah"),
+            ("3", "Mulai Analisis", "Buka menu Statistik, Case, Varian, atau Discovery"),
         )
         for number, title, detail in entries:
             step = QWidget(row)

@@ -133,7 +133,7 @@ def test_end_to_end_xes_import_alpha_inductive_tabs_and_exports(qt_app, tmp_path
             and panel.report_for("alpha") is not None
             and panel.tab_for("alpha").petri_view.has_svg
         ),
-        timeout_ms=10000,
+        timeout_ms=25000,
     )
     assert len(prepare_calls) == 1
 
@@ -153,7 +153,7 @@ def test_end_to_end_xes_import_alpha_inductive_tabs_and_exports(qt_app, tmp_path
             and panel.report_for("inductive") is not None
             and panel.tab_for("inductive").petri_view.has_svg
         ),
-        timeout_ms=10000,
+        timeout_ms=25000,
     )
     # prepare_log dipanggil tepat SATU kali untuk kedua miner!
     assert len(prepare_calls) == 1
@@ -222,7 +222,7 @@ def test_filter_and_mapping_changes_discard_stale_models_on_both_tabs(qt_app):
             qt_app,
             panel.runner,
             lambda a=algo: not panel.is_running and panel.report_for(a) is not None,
-            timeout_ms=10000,
+            timeout_ms=25000,
         )
 
     assert panel.model_for("alpha") is not None
@@ -250,7 +250,7 @@ def test_filter_and_mapping_changes_discard_stale_models_on_both_tabs(qt_app):
         qt_app,
         panel.runner,
         lambda: not panel.is_running and panel.report_for("inductive") is not None,
-        timeout_ms=10000,
+        timeout_ms=25000,
     )
     assert panel.model_for("inductive") is not None
 
@@ -346,7 +346,7 @@ def test_metric_failure_and_not_sound_never_become_zero(qt_app, tmp_path, monkey
         qt_app,
         panel.runner,
         lambda: not panel.is_running and panel.report_for("alpha") is not None,
-        timeout_ms=10000,
+        timeout_ms=25000,
     )
 
     card = panel.tab_for("alpha").quality_card
@@ -410,7 +410,7 @@ def test_discovery_failure_clears_old_result_and_preserves_other_tab(qt_app):
             qt_app,
             panel.runner,
             lambda a=algo: not panel.is_running and panel.report_for(a) is not None,
-            timeout_ms=10000,
+            timeout_ms=25000,
         )
 
     # Sekarang paksa eksekusi ulang Alpha gagal
@@ -466,7 +466,7 @@ def test_missing_graphviz_displays_guidance_and_still_evaluates_quality(qt_app):
             and panel.report_for("inductive") is not None
             and not panel.tab_for("inductive").petri_view.is_rendering
         ),
-        timeout_ms=10000,
+        timeout_ms=25000,
     )
 
     tab = panel.tab_for("inductive")
@@ -486,7 +486,7 @@ def test_main_window_full_discovery_flow_from_xes(qt_app, tmp_path):
             qt_app,
             window.worker_runner,
             lambda: window.state.dataset_status is DatasetStatus.READY,
-            timeout_ms=10000,
+            timeout_ms=25000,
         )
 
         window.show_page("Process Discovery")

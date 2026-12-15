@@ -60,7 +60,7 @@ def test_explorer_panel_initial_empty_dataset(qt_app):
     assert "Belum ada dataset" in panel.status_label.text()
     assert panel.case_table.table_model.rowCount() == 0
     assert panel.timeline_view.table_model.rowCount() == 0
-    assert "Pilih case" in panel.membership_summary.text()
+    assert "Pilih case" in panel.case_summary_label.text()
 
 
 def test_explorer_panel_dataset_loaded_and_selection(qt_app):
@@ -86,7 +86,7 @@ def test_explorer_panel_dataset_loaded_and_selection(qt_app):
     assert panel.timeline_view.table_model.rowCount() == 1
 
 
-def test_explorer_panel_membership_display_without_and_with_analysis(qt_app):
+def test_explorer_panel_case_summary_metrics(qt_app):
     state = AppState()
     runner = WorkerRunner()
     panel = ExplorerPanel(state, runner)
@@ -95,61 +95,20 @@ def test_explorer_panel_membership_display_without_and_with_analysis(qt_app):
     state.set_dataset(df, _log_info(df))
     panel.select_case("C1")
 
-    # Before analysis is run
-    assert "Belum ada analisis" in panel.membership_summary.text()
-    assert panel.member_11_7.text() == "Belum dijalankan"
-    assert panel.member_11_15.text() == "Belum dijalankan"
-    assert panel.member_11_18.text() == "Belum dijalankan"
-    assert panel.member_11_22.text() == "Belum dijalankan"
+    assert "C1" in panel.case_summary_label.text()
+    assert panel.case_events_value.text() == "2"
+    assert panel.case_duration_value.text() == "1.00 jam"
+    assert panel.case_start_value.text() == "W_Assess Potential Fraud"
+    assert panel.case_end_value.text() == "O_Accepted"
+    assert panel.case_resources_value.text() == "1"
 
-    # Set some analysis results in state
-    res_11_7_c = AnalysisResult(
-        code="11.7-C",
-        title="O_Accepted",
-        rule="Contains accepted",
-        n_cases=1,
-        denominator=2,
-        percentage=50.0,
-        mean_cycle_days=1.0,
-        case_ids=["C1"],
-    )
-    res_11_7_e = AnalysisResult(
-        code="11.7-E",
-        title="O_Cancelled",
-        rule="Ends with cancelled",
-        n_cases=1,
-        denominator=2,
-        percentage=50.0,
-        mean_cycle_days=1.0,
-        case_ids=["C2"],
-    )
-    state.set_results("11.7", [res_11_7_c, res_11_7_e])
-
-    res_11_15 = AnalysisResult(
-        code="11.15",
-        title=">= 2 complete fraud",
-        rule="2 occurrences",
-        n_cases=0,
-        denominator=2,
-        percentage=0.0,
-        mean_cycle_days=0.0,
-        case_ids=[],
-    )
-    state.set_results("11.15", res_11_15)
-
-    # C1 should match 11.7-C, not 11.15, while 11.18 and 11.22 are not run
-    panel.select_case("C1")
-    assert "11.7-C" in panel.membership_summary.text()
-    assert "Lolos (11.7-C)" in panel.member_11_7.text()
-    assert panel.member_11_15.text() == "Tidak lolos"
-    assert panel.member_11_18.text() == "Belum dijalankan"
-    assert panel.member_11_22.text() == "Belum dijalankan"
-
-    # C2 should match 11.7-E
     panel.select_case("C2")
-    assert "11.7-E" in panel.membership_summary.text()
-    assert "Lolos (11.7-E)" in panel.member_11_7.text()
-    assert panel.member_11_15.text() == "Tidak lolos"
+    assert "C2" in panel.case_summary_label.text()
+    assert panel.case_events_value.text() == "1"
+    assert panel.case_duration_value.text() == "0 detik"
+    assert panel.case_start_value.text() == "O_Cancelled"
+    assert panel.case_end_value.text() == "O_Cancelled"
+    assert panel.case_resources_value.text() == "1"
 
 
 def test_explorer_panel_dataset_cleared(qt_app):

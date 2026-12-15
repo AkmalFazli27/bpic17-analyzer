@@ -23,8 +23,11 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog,
+    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -47,7 +50,7 @@ from bpic17.gui.widgets.quality_card import QualityCard
 from bpic17.gui.widgets.scroll_page import use_scroll_page
 from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.stat_card import StatCard
-from bpic17.gui.widgets.table_utils import configure_table
+from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
 from bpic17.mining.discovery import run_alpha, run_inductive
 from bpic17.mining.preprocess import DEFAULT_MAPPING, normalize_mapping, prepare_log
@@ -671,8 +674,8 @@ class DiscoveryPanel(QWidget):
 
         self.header = PageHeader(
             "Process Discovery",
-            "Temukan Petri net dengan Alpha Miner dan Inductive Miner pada log "
-            "yang sama, lalu periksa soundness dan empat metrik kualitas.",
+            "Pilih algoritma (Alpha atau Inductive Miner), atur opsi evaluasi, lalu klik Jalankan Discovery "
+            "untuk membangun Petri net, menilai kualitas model, dan merekam Catatan Eksekusi.",
             self,
         )
         layout.addWidget(self.header)
@@ -952,6 +955,20 @@ class DiscoveryPanel(QWidget):
         self.export_csv_button.clicked.connect(lambda: self.export_csv())
         history_actions.addWidget(self.export_csv_button)
 
+        self.detail_history_button = QPushButton(
+            "Lihat Detail...",
+            self.history_card,
+        )
+        self.detail_history_button.setObjectName("detailExecutionHistoryButton")
+        self.detail_history_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.detail_history_button.setToolTip(
+            "Buka pop-up rincian lengkap eksekusi terpilih"
+        )
+        self.detail_history_button.clicked.connect(
+            self.show_selected_history_detail
+        )
+        history_actions.addWidget(self.detail_history_button)
+
         self.clear_history_button = QPushButton(
             "Bersihkan Catatan",
             self.history_card,
@@ -971,11 +988,17 @@ class DiscoveryPanel(QWidget):
         self.history_table = QTableView(self.history_card)
         self.history_table.setObjectName("executionHistoryTable")
         self.history_table.setModel(self.history_model)
-        configure_table(self.history_table, stretch=False, sortable=True)
+        configure_table(self.history_table, stretch=True, sortable=True)
         self.history_table.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.history_table.setMinimumHeight(160)
+        self.history_table.setMinimumHeight(210)
+        self.history_table.setToolTip(
+            "Klik dua kali baris atau klik 'Lihat Detail...' untuk melihat rincian lengkap"
+        )
+        self.history_table.doubleClicked.connect(
+            lambda _idx: self.show_selected_history_detail()
+        )
         self.history_card.add_widget(self.history_table)
 
         layout.addWidget(self.history_card)
@@ -1649,25 +1672,21 @@ class DiscoveryPanel(QWidget):
     def _refresh_history_table(self) -> None:
         columns = [
             "No",
-            "Waktu (UTC)",
-            "Dataset",
-            "Filter",
-            "Case",
-            "Event",
             "Algoritma",
             "Parameter",
-            "PM4Py",
-            "Discovery (s)",
+            "Case",
+            "Event",
+            "Waktu (s)",
             "Soundness",
             "Fitness",
             "Precision",
             "Generalization",
             "Simplicity",
-            "Alasan N/A",
         ]
         if not self._execution_records:
             self.history_model.set_dataframe(pd.DataFrame(columns=columns))
             self.history_count_label.setText("Belum ada catatan eksekusi.")
+            self.detail_history_button.setEnabled(False)
             self.export_json_button.setEnabled(False)
             self.export_csv_button.setEnabled(False)
             self.clear_history_button.setEnabled(False)
@@ -1675,23 +1694,14 @@ class DiscoveryPanel(QWidget):
 
         rows = []
         for rec in self._execution_records:
-            filter_text = (
-                "; ".join(rec.active_filters)
-                if rec.active_filters
-                else "Tanpa filter"
-            )
             rows.append(
                 {
                     "No": rec.run_id,
-                    "Waktu (UTC)": rec.timestamp_utc,
-                    "Dataset": rec.dataset,
-                    "Filter": filter_text,
-                    "Case": rec.n_cases,
-                    "Event": rec.n_events,
                     "Algoritma": rec.algorithm,
                     "Parameter": format_params_text(rec.algorithm, rec.params),
-                    "PM4Py": rec.pm4py_version,
-                    "Discovery (s)": f"{rec.discovery_seconds:.4f}",
+                    "Case": rec.n_cases,
+                    "Event": rec.n_events,
+                    "Waktu (s)": f"{rec.discovery_seconds:.4f}",
                     "Soundness": format_soundness_label(rec.soundness),
                     "Fitness": format_numeric_metric(rec.fitness, precision=4),
                     "Precision": format_numeric_metric(
@@ -1703,17 +1713,81 @@ class DiscoveryPanel(QWidget):
                     "Simplicity": format_numeric_metric(
                         rec.simplicity, precision=4
                     ),
-                    "Alasan N/A": rec.na_reasons_summary() or "-",
                 }
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
-        self.history_table.resizeColumnsToContents()
         self.history_count_label.setText(
-            f"{len(self._execution_records)} eksekusi tercatat."
+            f"{len(self._execution_records)} eksekusi tercatat (klik 2x baris atau 'Lihat Detail...' untuk rincian lengkap)."
         )
+        self.history_table.selectRow(len(self._execution_records) - 1)
+        self.detail_history_button.setEnabled(True)
         self.export_json_button.setEnabled(True)
         self.export_csv_button.setEnabled(True)
         self.clear_history_button.setEnabled(True)
+
+    def show_selected_history_detail(self) -> None:
+        if not self._execution_records:
+            return
+        selection = self.history_table.selectionModel().selectedRows()
+        if selection:
+            row = selection[0].row()
+            run_id_val = self.history_model.data(self.history_model.index(row, 0))
+            try:
+                run_id = int(run_id_val)
+            except (TypeError, ValueError):
+                run_id = self._execution_records[-1].run_id
+        else:
+            run_id = self._execution_records[-1].run_id
+
+        rec = next((r for r in self._execution_records if r.run_id == run_id), None)
+        if rec is None:
+            return
+
+        filter_text = (
+            "; ".join(rec.active_filters) if rec.active_filters else "Tanpa filter"
+        )
+        na_text = rec.na_reasons_summary() or "-"
+
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"Detail Eksekusi #{rec.run_id}")
+        dlg.setMinimumWidth(520)
+
+        vbox = QVBoxLayout(dlg)
+        vbox.setContentsMargins(20, 18, 20, 18)
+        vbox.setSpacing(12)
+
+        form = QFormLayout()
+        form.setSpacing(8)
+        entries = [
+            ("Eksekusi", f"#{rec.run_id}"),
+            ("Waktu (UTC)", rec.timestamp_utc),
+            ("Dataset", f"{rec.dataset} ({rec.n_cases:,} case, {rec.n_events:,} event)"),
+            ("Filter Aktif", filter_text),
+            ("Algoritma", f"{rec.algorithm} ({format_params_text(rec.algorithm, rec.params)})"),
+            ("Versi PM4Py", rec.pm4py_version),
+            ("Waktu Discovery", f"{rec.discovery_seconds:.4f} detik"),
+            ("Soundness", format_soundness_label(rec.soundness)),
+            ("Fitness", format_numeric_metric(rec.fitness, precision=4)),
+            ("Precision", format_numeric_metric(rec.precision, precision=4)),
+            ("Generalization", format_numeric_metric(rec.generalization, precision=4)),
+            ("Simplicity", format_numeric_metric(rec.simplicity, precision=4)),
+            ("Alasan N/A", na_text),
+        ]
+        for key, val in entries:
+            val_lbl = QLabel(str(val), dlg)
+            val_lbl.setWordWrap(True)
+            val_lbl.setTextInteractionFlags(
+                Qt.TextInteractionFlag.TextSelectableByMouse
+            )
+            form.addRow(f"{key}:", val_lbl)
+        vbox.addLayout(form)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, dlg)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText("Tutup")
+        buttons.rejected.connect(dlg.reject)
+        buttons.accepted.connect(dlg.accept)
+        vbox.addWidget(buttons)
+        dlg.exec()
 
     def clear_execution_records(self) -> None:
         self._execution_records.clear()
