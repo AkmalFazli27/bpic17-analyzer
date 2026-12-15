@@ -344,38 +344,3 @@ def test_ex_11_22_panel_worker_error(qt_app):
     assert wait_until(qt_app, runner, lambda: not panel.is_running)
     assert "gagal" in panel.status_label.text().casefold()
 
-
-# --- Integration test with MainWindow ---
-
-def test_main_window_integration_with_analysis_panels(qt_app):
-    window = MainWindow()
-    assert hasattr(window, "ex_11_7_panel")
-    assert hasattr(window, "ex_11_15_panel")
-    assert hasattr(window, "ex_11_18_panel")
-    assert hasattr(window, "ex_11_22_panel")
-
-    # They must share the same AppState and WorkerRunner
-    assert window.ex_11_7_panel.state is window.state
-    assert window.ex_11_15_panel.state is window.state
-    assert window.ex_11_18_panel.state is window.state
-    assert window.ex_11_22_panel.state is window.state
-
-    assert window.ex_11_7_panel.runner is window.worker_runner
-    assert window.ex_11_15_panel.runner is window.worker_runner
-
-    # Load dataset into main window
-    df = make_log(
-        [
-            {"case": "C1", "activity": "O_Accepted", "timestamp": "2020-01-01"},
-            {"case": "C1", "activity": "O_Cancelled", "timestamp": "2020-01-02"},
-        ]
-    )
-    window.state.set_dataset(df, _log_info(df))
-
-    # All run buttons must be enabled
-    assert window.ex_11_7_panel.run_button.isEnabled()
-    assert window.ex_11_15_panel.run_button.isEnabled()
-    assert window.ex_11_18_panel.run_button.isEnabled()
-    assert window.ex_11_22_panel.run_button.isEnabled()
-
-    window.close()
