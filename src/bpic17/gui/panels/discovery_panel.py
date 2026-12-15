@@ -971,12 +971,27 @@ class DiscoveryPanel(QWidget):
         self.history_table = QTableView(self.history_card)
         self.history_table.setObjectName("executionHistoryTable")
         self.history_table.setModel(self.history_model)
-        configure_table(self.history_table, stretch=False, sortable=True)
+        configure_table(self.history_table, stretch=True, sortable=True)
         self.history_table.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
-        self.history_table.setMinimumHeight(260)
+        self.history_table.setMinimumHeight(200)
+        self.history_table.selectionModel().selectionChanged.connect(
+            self._on_history_row_selected
+        )
         self.history_card.add_widget(self.history_table)
+
+        self.history_detail_label = QLabel(
+            "Klik salah satu baris di atas untuk melihat rincian lengkap eksekusi "
+            "(termasuk dataset, filter, waktu UTC, dan alasan N/A).",
+            self.history_card,
+        )
+        self.history_detail_label.setObjectName("mutedText")
+        self.history_detail_label.setWordWrap(True)
+        self.history_detail_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.history_card.add_widget(self.history_detail_label)
 
         layout.addWidget(self.history_card)
 
@@ -1649,25 +1664,23 @@ class DiscoveryPanel(QWidget):
     def _refresh_history_table(self) -> None:
         columns = [
             "No",
-            "Waktu (UTC)",
-            "Dataset",
-            "Filter",
-            "Case",
-            "Event",
             "Algoritma",
             "Parameter",
-            "PM4Py",
-            "Discovery (s)",
+            "Case",
+            "Event",
+            "Waktu (s)",
             "Soundness",
             "Fitness",
             "Precision",
             "Generalization",
             "Simplicity",
-            "Alasan N/A",
         ]
         if not self._execution_records:
             self.history_model.set_dataframe(pd.DataFrame(columns=columns))
             self.history_count_label.setText("Belum ada catatan eksekusi.")
+            self.history_detail_label.setText(
+                "Belum ada eksekusi tercatat. Jalankan Alpha atau Inductive Miner untuk melihat ringkasan dan detailnya di sini."
+            )
             self.export_json_button.setEnabled(False)
             self.export_csv_button.setEnabled(False)
             self.clear_history_button.setEnabled(False)
@@ -1675,23 +1688,14 @@ class DiscoveryPanel(QWidget):
 
         rows = []
         for rec in self._execution_records:
-            filter_text = (
-                "; ".join(rec.active_filters)
-                if rec.active_filters
-                else "Tanpa filter"
-            )
             rows.append(
                 {
                     "No": rec.run_id,
-                    "Waktu (UTC)": rec.timestamp_utc,
-                    "Dataset": rec.dataset,
-                    "Filter": filter_text,
-                    "Case": rec.n_cases,
-                    "Event": rec.n_events,
                     "Algoritma": rec.algorithm,
                     "Parameter": format_params_text(rec.algorithm, rec.params),
-                    "PM4Py": rec.pm4py_version,
-                    "Discovery (s)": f"{rec.discovery_seconds:.4f}",
+                    "Case": rec.n_cases,
+                    "Event": rec.n_events,
+                    "Waktu (s)": f"{rec.discovery_seconds:.4f}",
                     "Soundness": format_soundness_label(rec.soundness),
                     "Fitness": format_numeric_metric(rec.fitness, precision=4),
                     "Precision": format_numeric_metric(
@@ -1703,17 +1707,46 @@ class DiscoveryPanel(QWidget):
                     "Simplicity": format_numeric_metric(
                         rec.simplicity, precision=4
                     ),
-                    "Alasan N/A": rec.na_reasons_summary() or "-",
                 }
             )
         self.history_model.set_dataframe(pd.DataFrame(rows, columns=columns))
-        fit_table_columns(self.history_table, max_width=460)
         self.history_count_label.setText(
-            f"{len(self._execution_records)} eksekusi tercatat."
+            f"{len(self._execution_records)} eksekusi tercatat (klik baris untuk detail lengkap)."
         )
+        self.history_table.selectRow(len(self._execution_records) - 1)
+        self._show_history_detail(self._execution_records[-1].run_id)
         self.export_json_button.setEnabled(True)
         self.export_csv_button.setEnabled(True)
         self.clear_history_button.setEnabled(True)
+
+    def _on_history_row_selected(self) -> None:
+        selection = self.history_table.selectionModel().selectedRows()
+        if not selection:
+            return
+        row = selection[0].row()
+        run_id_val = self.history_model.data(self.history_model.index(row, 0))
+        try:
+            run_id = int(run_id_val)
+        except (TypeError, ValueError):
+            return
+        self._show_history_detail(run_id)
+
+    def _show_history_detail(self, run_id: int) -> None:
+        rec = next((r for r in self._execution_records if r.run_id == run_id), None)
+        if rec is None:
+            return
+        filter_text = (
+            "; ".join(rec.active_filters) if rec.active_filters else "Tanpa filter"
+        )
+        na_text = rec.na_reasons_summary() or "-"
+        self.history_detail_label.setText(
+            f"Detail Eksekusi #{rec.run_id} ({rec.algorithm} · {format_params_text(rec.algorithm, rec.params)})\n"
+            f"Waktu (UTC): {rec.timestamp_utc}  |  Dataset: {rec.dataset} ({rec.n_cases:,} case, {rec.n_events:,} event)  |  Filter: {filter_text}\n"
+            f"PM4Py: {rec.pm4py_version}  |  Discovery: {rec.discovery_seconds:.4f} dtk  |  Soundness: {format_soundness_label(rec.soundness)}\n"
+            f"Fitness: {format_numeric_metric(rec.fitness, precision=4)}  |  Precision: {format_numeric_metric(rec.precision, precision=4)}  |  "
+            f"Generalization: {format_numeric_metric(rec.generalization, precision=4)}  |  Simplicity: {format_numeric_metric(rec.simplicity, precision=4)}\n"
+            f"Catatan / Alasan N/A: {na_text}"
+        )
 
     def clear_execution_records(self) -> None:
         self._execution_records.clear()
