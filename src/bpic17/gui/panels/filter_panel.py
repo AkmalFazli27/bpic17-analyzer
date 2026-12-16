@@ -138,8 +138,26 @@ class FilterPanel(QWidget):
             parent=self.kpi_row_widget,
         )
         self.filter_count_val = count_card.value_label
+        activities_card = StatCard(
+            "Aktivitas Unik",
+            "-",
+            icon="◈",
+            subtitle="Jumlah aktivitas unik",
+            parent=self.kpi_row_widget,
+        )
+        self.unique_activities_val = activities_card.value_label
+        variants_card = StatCard(
+            "Varian Proses",
+            "-",
+            icon="⋔",
+            subtitle="Jumlah process variant",
+            parent=self.kpi_row_widget,
+        )
+        self.variants_count_val = variants_card.value_label
         kpi_row.addWidget(cases_card, 1)
         kpi_row.addWidget(events_card, 1)
+        kpi_row.addWidget(activities_card, 1)
+        kpi_row.addWidget(variants_card, 1)
         kpi_row.addWidget(count_card, 1)
         main_layout.addWidget(self.kpi_row_widget)
 
@@ -369,14 +387,23 @@ class FilterPanel(QWidget):
         form.addRow("Kolom:", self.attr_col_combo)
 
         self.attr_op_combo = QComboBox(widget)
-        self.attr_op_combo.addItems(["equals", "not_equals", "contains"])
+        self.attr_op_combo.addItems(["equals", "not_equals", "contains", "starts_with", "between"])
         self.attr_op_combo.setToolTip("Cara nilai dibandingkan dengan target")
+        self.attr_op_combo.currentTextChanged.connect(self._on_attr_op_changed)
         form.addRow("Operator:", self.attr_op_combo)
 
         self.attr_val_combo = QComboBox(widget)
         self.attr_val_combo.setEditable(True)
-        self.attr_val_combo.setToolTip("Nilai target yang dicari")
+        self.attr_val_combo.setToolTip("Nilai target (atau batas minimum untuk 'between')")
         form.addRow("Nilai Target:", self.attr_val_combo)
+
+        self.attr_val_max_label = QLabel("Nilai Maksimum:", widget)
+        self.attr_val_max_edit = QLineEdit(widget)
+        self.attr_val_max_edit.setPlaceholderText("Contoh: 20000")
+        self.attr_val_max_edit.setToolTip("Batas maksimum inklusif untuk operator 'between'")
+        form.addRow(self.attr_val_max_label, self.attr_val_max_edit)
+        self.attr_val_max_label.setVisible(False)
+        self.attr_val_max_edit.setVisible(False)
 
         self.attr_mode_combo = QComboBox(widget)
         self.attr_mode_combo.addItem(
@@ -385,8 +412,12 @@ class FilterPanel(QWidget):
         self.attr_mode_combo.addItem(
             "Event-level (Pertahankan event yang cocok saja)", "event"
         )
+        self.attr_mode_combo.addItem(
+            "Case-level Exclude (Buang case yang cocok)", "exclude_case"
+        )
         self.attr_mode_combo.setToolTip(
-            "Case-level menyimpan trace utuh; event-level hanya event yang cocok"
+            "Case-level menyimpan trace utuh; event-level hanya event yang cocok; "
+            "Case-level Exclude membuang case yang memenuhi kondisi"
         )
         form.addRow("Mode:", self.attr_mode_combo)
 
@@ -417,6 +448,9 @@ class FilterPanel(QWidget):
         )
         self.time_mode_combo.addItem(
             "Complete (Seluruh event case harus dalam rentang)", "complete"
+        )
+        self.time_mode_combo.addItem(
+            "Case dimulai dalam rentang (pertahankan semua event)", "started_in"
         )
         self.time_mode_combo.setToolTip("Cara case diperlakukan terhadap rentang")
         form.addRow("Mode:", self.time_mode_combo)
@@ -541,6 +575,11 @@ class FilterPanel(QWidget):
     def _on_filter_type_changed(self, index: int) -> None:
         self.param_stack.setCurrentIndex(index)
 
+    def _on_attr_op_changed(self, op_text: str) -> None:
+        is_between = op_text.strip().lower() == "between"
+        self.attr_val_max_label.setVisible(is_between)
+        self.attr_val_max_edit.setVisible(is_between)
+
     def _on_attr_col_changed(self) -> None:
         df = self.state.raw_df
         col = self.attr_col_combo.currentText()
@@ -571,7 +610,11 @@ class FilterPanel(QWidget):
         # Populate attributes
         current_attr = self.attr_col_combo.currentText()
         self.attr_col_combo.clear()
-        cols = list(df.columns)
+        cols = [
+            c
+            for c in df.columns
+            if c not in (config.ORDER, config.ORIGINAL_TIMESTAMP)
+        ]
         self.attr_col_combo.addItems(cols)
         if current_attr in cols:
             self.attr_col_combo.setCurrentText(current_attr)
@@ -598,11 +641,17 @@ class FilterPanel(QWidget):
             if curr in activities:
                 cb.setCurrentText(curr)
 
-        # Populate timeframe bounds
-        if config.TIMESTAMP in df.columns:
-            ts = pd.to_datetime(
-                df[config.TIMESTAMP], errors="coerce", utc=True
-            ).dropna()
+        # Populate timeframe bounds (prefer original timezone when available)
+        ts_col = (
+            config.ORIGINAL_TIMESTAMP
+            if config.ORIGINAL_TIMESTAMP in df.columns
+            else config.TIMESTAMP
+        )
+        if ts_col in df.columns:
+            if ts_col == config.ORIGINAL_TIMESTAMP:
+                ts = pd.to_datetime(df[ts_col], errors="coerce").dropna()
+            else:
+                ts = pd.to_datetime(df[ts_col], errors="coerce", utc=True).dropna()
             if not ts.empty:
                 if not self.time_start_edit.text():
                     self.time_start_edit.setText(
@@ -640,14 +689,26 @@ class FilterPanel(QWidget):
                 col = self.attr_col_combo.currentText()
                 op = self.attr_op_combo.currentText()
                 val = self.attr_val_combo.currentText()
+                val_max = self.attr_val_max_edit.text().strip() or None
                 mode = self.attr_mode_combo.currentData() or "case"
                 if not col or not val:
                     QMessageBox.warning(
                         self, "Validasi", "Pilih kolom dan masukkan nilai target."
                     )
                     return
+                if op == "between" and not val_max:
+                    QMessageBox.warning(
+                        self,
+                        "Validasi",
+                        "Masukkan nilai minimum dan maksimum untuk operator 'between'.",
+                    )
+                    return
                 new_filter = AttributeFilter(
-                    attribute=col, operator=op, value=val, mode=mode
+                    attribute=col,
+                    operator=op,
+                    value=val,
+                    mode=mode,
+                    value_max=val_max,
                 )
 
             elif idx == 1:  # Timeframe
@@ -863,10 +924,25 @@ class FilterPanel(QWidget):
         self.events_retention_val.setText(
             f"{n_events:,} / {raw_events:,} ({evt_pct}%)"
         )
+        self._update_activity_and_variant_kpis(df)
         self._set_summary(n_cases, raw_cases, case_pct, n_events, raw_events, evt_pct)
 
         # Preview table (first 200 rows for fast responsiveness)
         self._set_preview_dataframe(df.head(200))
+
+    def _update_activity_and_variant_kpis(self, df: pd.DataFrame) -> None:
+        if df.empty:
+            self.unique_activities_val.setText("0")
+            self.variants_count_val.setText("0")
+            return
+        n_acts = (
+            int(df[config.ACTIVITY].dropna().nunique())
+            if config.ACTIVITY in df.columns
+            else 0
+        )
+        _, variants = extract_variants(df)
+        self.unique_activities_val.setText(f"{n_acts:,}")
+        self.variants_count_val.setText(f"{len(variants):,}")
 
     def _set_preview_dataframe(self, df: pd.DataFrame) -> None:
         if df.empty:
@@ -884,7 +960,8 @@ class FilterPanel(QWidget):
             )
             if c in df.columns
         ]
-        rest = [c for c in df.columns if c not in priority and c != config.ORDER]
+        excluded = set(priority) | {config.ORDER, config.ORIGINAL_TIMESTAMP}
+        rest = [c for c in df.columns if c not in excluded]
         self.preview_model.set_dataframe(df.loc[:, priority + rest])
         fit_table_columns(self.preview_table, max_width=280)
 
@@ -897,6 +974,7 @@ class FilterPanel(QWidget):
             f"{result.final_events:,} / {result.initial_events:,} "
             f"({result.event_retention_pct}%)"
         )
+        self._update_activity_and_variant_kpis(result.filtered_df)
         self._set_summary(
             result.final_cases,
             result.initial_cases,
@@ -966,6 +1044,8 @@ class FilterPanel(QWidget):
     def _clear_ui(self) -> None:
         self.cases_retention_val.setText("-")
         self.events_retention_val.setText("-")
+        self.unique_activities_val.setText("-")
+        self.variants_count_val.setText("-")
         self.filter_count_val.setText("0 Filter")
         self.summary_label.setText("-")
         self.summary_caption.setText("Belum ada log yang difilter.")

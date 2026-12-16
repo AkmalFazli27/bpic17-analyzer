@@ -78,6 +78,27 @@ class TestFilterPanelInit:
 
         assert panel.apply_btn.isEnabled()
         assert panel.add_filter_btn.isEnabled()
+        assert panel.unique_activities_val.text() == "4"
+        assert panel.variants_count_val.text() == "2"
+
+        ops = [panel.attr_op_combo.itemText(i) for i in range(panel.attr_op_combo.count())]
+        assert "starts_with" in ops
+        assert "between" in ops
+
+        attr_modes = [panel.attr_mode_combo.itemData(i) for i in range(panel.attr_mode_combo.count())]
+        assert "exclude_case" in attr_modes
+
+        time_modes = [panel.time_mode_combo.itemData(i) for i in range(panel.time_mode_combo.count())]
+        assert "started_in" in time_modes
+
+        panel.attr_op_combo.setCurrentText("between")
+        qt_app.processEvents()
+        assert not panel.attr_val_max_edit.isHidden()
+
+        panel.attr_op_combo.setCurrentText("equals")
+        qt_app.processEvents()
+        assert panel.attr_val_max_edit.isHidden()
+
         panel.close()
         runner.pool.waitForDone(500)
 
@@ -190,6 +211,8 @@ class TestFilterPanelApply:
         cases = set(filtered_df[config.CASE_ID].unique())
         assert "A" in cases     # has O_Accepted
         assert "B" not in cases  # doesn't have O_Accepted
+        assert panel.unique_activities_val.text() == "3"
+        assert panel.variants_count_val.text() == "1"
         panel.close()
         runner.pool.waitForDone(500)
 
