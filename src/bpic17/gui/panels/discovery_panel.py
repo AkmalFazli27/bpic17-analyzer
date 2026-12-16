@@ -52,7 +52,7 @@ from bpic17.gui.widgets.section_card import SectionCard
 from bpic17.gui.widgets.stat_card import StatCard
 from bpic17.gui.widgets.table_utils import configure_table, fit_table_columns
 from bpic17.gui.workers import AnalysisWorker, WorkerRunner
-from bpic17.mining.discovery import run_alpha, run_inductive
+from bpic17.mining.discovery import run_alpha, run_heuristics, run_inductive
 from bpic17.mining.preprocess import DEFAULT_MAPPING, normalize_mapping, prepare_log
 from bpic17.mining.quality import evaluate_quality
 from bpic17.mining.render import (
@@ -64,8 +64,16 @@ from bpic17.models import MetricValue, ModelResult, PreparedLog, QualityReport
 
 ALGORITHM_SPECS: tuple[tuple[str, str, str], ...] = (
     ("alpha", "Alpha", "Alpha Miner"),
+    ("heuristics", "Heuristics", "Heuristics Miner"),
     ("inductive", "Inductive", "Inductive Miner"),
 )
+
+
+def _tab_index_for(algorithm: str) -> int:
+    for idx, (key, _tab_title, _full_name) in enumerate(ALGORITHM_SPECS):
+        if key == algorithm:
+            return idx
+    return 0
 
 _EXCEPTION_LINE_RE = re.compile(
     r"^(?:[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception)):\s*(.*)$"
@@ -218,6 +226,8 @@ class ExecutionRecord:
     simplicity: MetricValue
     diagnostics: dict[str, Any] | None = None
     warnings: list[str] = field(default_factory=list)
+    n_visible_transitions: int = 0
+    n_silent_transitions: int = 0
 
     @classmethod
     def from_run(
@@ -269,6 +279,8 @@ class ExecutionRecord:
             simplicity=report.simplicity,
             diagnostics=safe_diag if isinstance(safe_diag, dict) else None,
             warnings=list(prepared.warnings),
+            n_visible_transitions=int(counts["n_visible_transitions"]),
+            n_silent_transitions=int(counts["n_silent_transitions"]),
         )
 
     def na_reasons_summary(self) -> str:
@@ -303,6 +315,8 @@ class ExecutionRecord:
             "structure": {
                 "n_places": self.n_places,
                 "n_transitions": self.n_transitions,
+                "n_visible_transitions": self.n_visible_transitions,
+                "n_silent_transitions": self.n_silent_transitions,
                 "n_arcs": self.n_arcs,
                 "initial_marking": self.initial_marking,
                 "final_marking": self.final_marking,
@@ -343,6 +357,8 @@ class ExecutionRecord:
             "discovery_seconds": f"{self.discovery_seconds:.6f}",
             "n_places": self.n_places,
             "n_transitions": self.n_transitions,
+            "n_visible_transitions": self.n_visible_transitions,
+            "n_silent_transitions": self.n_silent_transitions,
             "n_arcs": self.n_arcs,
             "initial_marking": self.initial_marking,
             "final_marking": self.final_marking,
@@ -383,6 +399,8 @@ CSV_COLUMNS: tuple[str, ...] = (
     "discovery_seconds",
     "n_places",
     "n_transitions",
+    "n_visible_transitions",
+    "n_silent_transitions",
     "n_arcs",
     "initial_marking",
     "final_marking",
@@ -531,6 +549,10 @@ def _run_discovery_stage(
     prepare_log_fn: Callable[..., PreparedLog],
     run_alpha_fn: Callable[[PreparedLog], ModelResult],
     run_inductive_fn: Callable[..., ModelResult],
+    dependency_threshold: float = 0.5,
+    and_threshold: float = 0.65,
+    loop_two_threshold: float = 0.5,
+    run_heuristics_fn: Callable[..., ModelResult] = run_heuristics,
 ) -> tuple[PreparedLog, ModelResult, bool]:
     """Jalankan `prepare_log` (hanya bila belum ada) lalu discovery di worker."""
     created_prepared = existing_prepared is None
@@ -541,6 +563,13 @@ def _run_discovery_stage(
     )
     if algorithm == "alpha":
         model = run_alpha_fn(prepared)
+    elif algorithm == "heuristics":
+        model = run_heuristics_fn(
+            prepared,
+            dependency_threshold=dependency_threshold,
+            and_threshold=and_threshold,
+            loop_two_threshold=loop_two_threshold,
+        )
     elif algorithm == "inductive":
         model = run_inductive_fn(prepared, noise_threshold=noise_threshold)
     else:
@@ -561,7 +590,7 @@ def _fallback_na_report(reason: str) -> QualityReport:
 
 
 class DiscoveryPanel(QWidget):
-    """Halaman Process Discovery untuk Alpha Miner dan Inductive Miner."""
+    """Halaman Process Discovery untuk Alpha, Heuristics, dan Inductive Miner."""
 
     dataset_requested = Signal()
     filter_requested = Signal()
@@ -574,6 +603,7 @@ class DiscoveryPanel(QWidget):
         *,
         prepare_log_fn: Callable[..., PreparedLog] | None = None,
         run_alpha_fn: Callable[[PreparedLog], ModelResult] | None = None,
+        run_heuristics_fn: Callable[..., ModelResult] | None = None,
         run_inductive_fn: Callable[..., ModelResult] | None = None,
         evaluate_quality_fn: Callable[
             [PreparedLog, ModelResult], QualityReport
@@ -591,6 +621,11 @@ class DiscoveryPanel(QWidget):
         )
         self._run_alpha_fn = (
             run_alpha_fn if run_alpha_fn is not None else run_alpha
+        )
+        self._run_heuristics_fn = (
+            run_heuristics_fn
+            if run_heuristics_fn is not None
+            else run_heuristics
         )
         self._run_inductive_fn = (
             run_inductive_fn
@@ -658,7 +693,8 @@ class DiscoveryPanel(QWidget):
 
     def selected_algorithm(self) -> str:
         data = self.algorithm_combo.currentData()
-        return str(data) if data in ("alpha", "inductive") else "alpha"
+        valid = {key for key, _title, _full in ALGORITHM_SPECS}
+        return str(data) if data in valid else "alpha"
 
     def current_tab_algorithm(self) -> str:
         idx = self.model_tabs.currentIndex()
@@ -674,7 +710,7 @@ class DiscoveryPanel(QWidget):
 
         self.header = PageHeader(
             "Process Discovery",
-            "Pilih algoritma (Alpha atau Inductive Miner), atur opsi evaluasi, lalu klik Jalankan Discovery "
+            "Pilih algoritma (Alpha, Heuristics, atau Inductive Miner), atur opsi evaluasi, lalu klik Jalankan Discovery "
             "untuk membangun Petri net, menilai kualitas model, dan merekam Catatan Eksekusi.",
             self,
         )
@@ -767,7 +803,7 @@ class DiscoveryPanel(QWidget):
             title="Belum ada dataset untuk Process Discovery",
             description=(
                 "Impor event log XES melalui halaman Dataset terlebih dahulu, "
-                "lalu jalankan Alpha Miner atau Inductive Miner di sini."
+                "lalu jalankan Alpha Miner, Heuristics Miner, atau Inductive Miner di sini."
             ),
             action_text="Buka halaman Dataset",
             parent=self,
@@ -784,7 +820,7 @@ class DiscoveryPanel(QWidget):
         # Control card: choose algorithm + parameters + run
         self.controls_card = SectionCard(
             "Konfigurasi & Eksekusi Discovery",
-            "Pilih satu algoritma pada satu waktu. Kedua algoritma memakai "
+            "Pilih satu algoritma pada satu waktu. Ketiga algoritma memakai "
             "PreparedLog dan urutan event yang identik.",
             self.workspace,
         )
@@ -807,33 +843,6 @@ class DiscoveryPanel(QWidget):
             self._on_algorithm_combo_changed
         )
         controls_row.addWidget(self.algorithm_combo)
-
-        self.param_label = QLabel("Parameter:", self.controls_card)
-        self.param_label.setObjectName("valueText")
-        controls_row.addWidget(self.param_label)
-
-        self.alpha_param_hint = QLabel(
-            "default (tanpa parameter tambahan)",
-            self.controls_card,
-        )
-        self.alpha_param_hint.setObjectName("mutedText")
-        controls_row.addWidget(self.alpha_param_hint)
-
-        self.noise_label = QLabel("noise_threshold:", self.controls_card)
-        self.noise_label.setObjectName("mutedText")
-        controls_row.addWidget(self.noise_label)
-
-        self.noise_spin = QDoubleSpinBox(self.controls_card)
-        self.noise_spin.setObjectName("discoveryNoiseSpin")
-        self.noise_spin.setRange(0.0, 1.0)
-        self.noise_spin.setDecimals(2)
-        self.noise_spin.setSingleStep(0.05)
-        self.noise_spin.setValue(0.0)
-        self.noise_spin.setToolTip(
-            "Ambang noise Inductive Miner (0.00 = baseline tanpa penyaringan noise)"
-        )
-        controls_row.addWidget(self.noise_spin)
-
         controls_row.addStretch(1)
 
         self.run_button = QPushButton("Jalankan Discovery", self.controls_card)
@@ -847,6 +856,78 @@ class DiscoveryPanel(QWidget):
         controls_row.addWidget(self.run_button)
 
         self.controls_card.add_layout(controls_row)
+
+        params_row = QHBoxLayout()
+        params_row.setContentsMargins(0, 0, 0, 0)
+        params_row.setSpacing(10)
+
+        self.param_label = QLabel("Parameter:", self.controls_card)
+        self.param_label.setObjectName("valueText")
+        params_row.addWidget(self.param_label)
+
+        self.alpha_param_hint = QLabel(
+            "default (tanpa parameter tambahan)",
+            self.controls_card,
+        )
+        self.alpha_param_hint.setObjectName("mutedText")
+        params_row.addWidget(self.alpha_param_hint)
+
+        self.noise_label = QLabel("noise_threshold:", self.controls_card)
+        self.noise_label.setObjectName("mutedText")
+        params_row.addWidget(self.noise_label)
+
+        self.noise_spin = QDoubleSpinBox(self.controls_card)
+        self.noise_spin.setObjectName("discoveryNoiseSpin")
+        self.noise_spin.setRange(0.0, 1.0)
+        self.noise_spin.setDecimals(2)
+        self.noise_spin.setSingleStep(0.05)
+        self.noise_spin.setValue(0.0)
+        self.noise_spin.setToolTip(
+            "Ambang noise Inductive Miner (0.00 = baseline tanpa penyaringan noise)"
+        )
+        params_row.addWidget(self.noise_spin)
+
+        self.dep_label = QLabel("dependency_threshold:", self.controls_card)
+        self.dep_label.setObjectName("mutedText")
+        params_row.addWidget(self.dep_label)
+
+        self.dep_spin = QDoubleSpinBox(self.controls_card)
+        self.dep_spin.setObjectName("discoveryDepSpin")
+        self.dep_spin.setRange(0.0, 1.0)
+        self.dep_spin.setDecimals(2)
+        self.dep_spin.setSingleStep(0.05)
+        self.dep_spin.setValue(0.50)
+        self.dep_spin.setToolTip("Ambang dependency Heuristics Miner (default PM4Py = 0.50)")
+        params_row.addWidget(self.dep_spin)
+
+        self.and_label = QLabel("and_threshold:", self.controls_card)
+        self.and_label.setObjectName("mutedText")
+        params_row.addWidget(self.and_label)
+
+        self.and_spin = QDoubleSpinBox(self.controls_card)
+        self.and_spin.setObjectName("discoveryAndSpin")
+        self.and_spin.setRange(0.0, 1.0)
+        self.and_spin.setDecimals(2)
+        self.and_spin.setSingleStep(0.05)
+        self.and_spin.setValue(0.65)
+        self.and_spin.setToolTip("Ambang AND-split/join Heuristics Miner (default PM4Py = 0.65)")
+        params_row.addWidget(self.and_spin)
+
+        self.loop_label = QLabel("loop_two_threshold:", self.controls_card)
+        self.loop_label.setObjectName("mutedText")
+        params_row.addWidget(self.loop_label)
+
+        self.loop_spin = QDoubleSpinBox(self.controls_card)
+        self.loop_spin.setObjectName("discoveryLoopSpin")
+        self.loop_spin.setRange(0.0, 1.0)
+        self.loop_spin.setDecimals(2)
+        self.loop_spin.setSingleStep(0.05)
+        self.loop_spin.setValue(0.50)
+        self.loop_spin.setToolTip("Ambang length-2 loop Heuristics Miner (default PM4Py = 0.50)")
+        params_row.addWidget(self.loop_spin)
+
+        params_row.addStretch(1)
+        self.controls_card.add_layout(params_row)
 
         options_row = QHBoxLayout()
         options_row.setContentsMargins(0, 0, 0, 0)
@@ -908,6 +989,21 @@ class DiscoveryPanel(QWidget):
             self.algorithm_tabs[key] = tab
         self.model_tabs.currentChanged.connect(self._on_model_tab_changed)
         workspace_layout.addWidget(self.model_tabs, 1)
+
+        self.comparison_card = SectionCard(
+            "Tabel Perbandingan Kualitas Model",
+            "Perbandingan soundness, empat metrik kualitas PM4Py, dan struktur Petri net "
+            "(menampilkan status dan keterangan bila N/A).",
+            self.workspace,
+        )
+        self.comparison_model = DataFrameTableModel(parent=self)
+        self.comparison_table = QTableView(self.comparison_card)
+        self.comparison_table.setObjectName("discoveryComparisonTable")
+        self.comparison_table.setModel(self.comparison_model)
+        configure_table(self.comparison_table, stretch=True, sortable=False)
+        self.comparison_table.setMinimumHeight(270)
+        self.comparison_card.add_widget(self.comparison_table)
+        workspace_layout.addWidget(self.comparison_card)
 
         layout.addWidget(self.workspace, 1)
 
@@ -1004,6 +1100,7 @@ class DiscoveryPanel(QWidget):
         layout.addWidget(self.history_card)
 
         self._update_parameter_visibility()
+        self._refresh_comparison_table()
         self._refresh_history_table()
 
     # ------------------------------------------------------------------
@@ -1136,17 +1233,30 @@ class DiscoveryPanel(QWidget):
             self.time_card.set_subtitle("Tanpa impor & render")
 
     def _update_parameter_visibility(self) -> None:
-        is_inductive = self.selected_algorithm() == "inductive"
-        self.alpha_param_hint.setVisible(not is_inductive)
+        algo = self.selected_algorithm()
+        is_alpha = algo == "alpha"
+        is_inductive = algo == "inductive"
+        is_heuristics = algo == "heuristics"
+
+        self.alpha_param_hint.setVisible(is_alpha)
         self.noise_label.setVisible(is_inductive)
         self.noise_spin.setVisible(is_inductive)
+        for widget in (
+            self.dep_label,
+            self.dep_spin,
+            self.and_label,
+            self.and_spin,
+            self.loop_label,
+            self.loop_spin,
+        ):
+            widget.setVisible(is_heuristics)
 
     def _on_algorithm_combo_changed(self, _index: int) -> None:
         self._update_parameter_visibility()
         if self._syncing_selection:
             return
         algo = self.selected_algorithm()
-        target_index = 0 if algo == "alpha" else 1
+        target_index = _tab_index_for(algo)
         if self.model_tabs.currentIndex() != target_index:
             self._syncing_selection = True
             try:
@@ -1180,6 +1290,9 @@ class DiscoveryPanel(QWidget):
         self.run_button.setEnabled((not running) and has_data)
         self.algorithm_combo.setEnabled(not running)
         self.noise_spin.setEnabled(not running)
+        self.dep_spin.setEnabled(not running)
+        self.and_spin.setEnabled(not running)
+        self.loop_spin.setEnabled(not running)
         self.soundness_checkbox.setEnabled(not running)
         self.precision_checkbox.setEnabled(not running)
         self.progress_bar.setVisible(running)
@@ -1189,6 +1302,7 @@ class DiscoveryPanel(QWidget):
         self._reports.clear()
         for tab in self.algorithm_tabs.values():
             tab.clear()
+        self._refresh_comparison_table()
 
     def _sync_with_state_signature(self) -> bool:
         """Buang tampilan tab bila `prepared_log` / `model_results` di state tidak lagi cocok."""
@@ -1225,6 +1339,8 @@ class DiscoveryPanel(QWidget):
                 tab.clear()
                 invalidated = True
 
+        if invalidated:
+            self._refresh_comparison_table()
         return invalidated
 
     def _on_prepared_changed(self) -> None:
@@ -1298,7 +1414,7 @@ class DiscoveryPanel(QWidget):
         elif not self._models and not self._is_running and not self._last_error:
             self.status_banner.set_level("info")
             self.status_banner.set_message(
-                "Pilih algoritma (Alpha Miner atau Inductive Miner), lalu klik "
+                "Pilih algoritma (Alpha, Heuristics, atau Inductive Miner), lalu klik "
                 "'Jalankan Discovery'."
             )
 
@@ -1312,17 +1428,28 @@ class DiscoveryPanel(QWidget):
         algorithm: str,
         *,
         noise_threshold: float | None = None,
+        dependency_threshold: float | None = None,
+        and_threshold: float | None = None,
+        loop_two_threshold: float | None = None,
     ) -> None:
-        """Jalankan satu algoritma (`'alpha'` atau `'inductive'`) secara asinkron."""
-        if algorithm not in ("alpha", "inductive"):
+        """Jalankan satu algoritma (`'alpha'`, `'heuristics'`, atau `'inductive'`) secara asinkron."""
+        valid = {key for key, _title, _full in ALGORITHM_SPECS}
+        if algorithm not in valid:
             raise ValueError(
-                f"Algoritma harus 'alpha' atau 'inductive', bukan {algorithm!r}."
+                f"Algoritma harus salah satu dari {sorted(valid)}, bukan {algorithm!r}."
             )
         combo_idx = self.algorithm_combo.findData(algorithm)
         if combo_idx >= 0:
             self.algorithm_combo.setCurrentIndex(combo_idx)
         if algorithm == "inductive" and noise_threshold is not None:
             self.noise_spin.setValue(float(noise_threshold))
+        if algorithm == "heuristics":
+            if dependency_threshold is not None:
+                self.dep_spin.setValue(float(dependency_threshold))
+            if and_threshold is not None:
+                self.and_spin.setValue(float(and_threshold))
+            if loop_two_threshold is not None:
+                self.loop_spin.setValue(float(loop_two_threshold))
         self.run_selected_discovery()
 
     def run_selected_discovery(self) -> None:
@@ -1340,14 +1467,17 @@ class DiscoveryPanel(QWidget):
 
         algo = self.selected_algorithm()
         threshold = float(self.noise_spin.value())
-        tab_index = 0 if algo == "alpha" else 1
-        self.model_tabs.setCurrentIndex(tab_index)
+        dep_th = float(self.dep_spin.value())
+        and_th = float(self.and_spin.value())
+        loop_th = float(self.loop_spin.value())
+        self.model_tabs.setCurrentIndex(_tab_index_for(algo))
 
         # Clear previous result on THIS tab immediately so stale results never remain on error
         self._models.pop(algo, None)
         self._reports.pop(algo, None)
         target_tab = self.algorithm_tabs[algo]
         target_tab.clear()
+        self._refresh_comparison_table()
         self._last_error = ""
 
         generation = self.state.data_generation
@@ -1360,11 +1490,15 @@ class DiscoveryPanel(QWidget):
         self._set_running_ui(True)
         self._refresh_header()
 
-        algo_title = (
-            "Alpha Miner (default)"
-            if algo == "alpha"
-            else f"Inductive Miner (noise_threshold = {threshold:.2f})"
-        )
+        if algo == "alpha":
+            algo_title = "Alpha Miner (default)"
+        elif algo == "heuristics":
+            algo_title = (
+                f"Heuristics Miner (dependency={dep_th:.2f}, "
+                f"and={and_th:.2f}, loop_two={loop_th:.2f})"
+            )
+        else:
+            algo_title = f"Inductive Miner (noise_threshold = {threshold:.2f})"
         self.status_banner.set_level("info")
         self.status_banner.set_message(
             f"Menjalankan {algo_title} di latar belakang..."
@@ -1380,6 +1514,10 @@ class DiscoveryPanel(QWidget):
             prepare_log_fn=self._prepare_log_fn,
             run_alpha_fn=self._run_alpha_fn,
             run_inductive_fn=self._run_inductive_fn,
+            dependency_threshold=dep_th,
+            and_threshold=and_th,
+            loop_two_threshold=loop_th,
+            run_heuristics_fn=self._run_heuristics_fn,
         )
         self._runner.start(
             worker,
@@ -1472,6 +1610,7 @@ class DiscoveryPanel(QWidget):
         tab.set_model_summary(model)
         tab.petri_view.set_model(model, render_fn=self._render_fn)
         tab.quality_card.set_busy(True)
+        self._refresh_comparison_table()
         self._refresh_header()
 
         self.status_banner.set_level("info")
@@ -1538,6 +1677,7 @@ class DiscoveryPanel(QWidget):
             f"Gagal menjalankan {tab.display_name}: {friendly}",
             details=details,
         )
+        self._refresh_comparison_table()
         self._refresh_header()
 
     def _on_quality_finished(
@@ -1638,6 +1778,7 @@ class DiscoveryPanel(QWidget):
             report=report,
         )
         self._execution_records.append(record)
+        self._refresh_comparison_table()
         self._refresh_history_table()
         self._refresh_header()
 
@@ -1667,8 +1808,70 @@ class DiscoveryPanel(QWidget):
             )
 
     # ------------------------------------------------------------------
-    # Execution Log Table & Export (JSON / CSV)
+    # Comparison Table & Execution Log Table / Export (JSON / CSV)
     # ------------------------------------------------------------------
+    @staticmethod
+    def _format_comparison_metric(
+        metric: MetricValue | None, *, is_soundness: bool = False
+    ) -> str:
+        if metric is None:
+            return "-"
+        if metric.status == "na":
+            return f"N/A ({metric.reason})" if metric.reason else "N/A"
+        if is_soundness:
+            return format_soundness_label(metric)
+        return format_numeric_metric(metric, precision=4)
+
+    def _refresh_comparison_table(self) -> None:
+        columns = ["Parameter", "Alpha Miner", "Heuristics Miner", "Inductive Miner"]
+        metric_rows = [
+            ("Soundness", "soundness", True),
+            ("Fitness", "fitness", False),
+            ("Precision", "precision", False),
+            ("Generalization", "generalization", False),
+            ("Simplicity", "simplicity", False),
+        ]
+        struct_rows = [
+            ("Place", "n_places"),
+            ("Visible Transition", "n_visible_transitions"),
+            ("Silent Transition", "n_silent_transitions"),
+            ("Arc", "n_arcs"),
+        ]
+
+        algo_counts: dict[str, dict[str, int] | None] = {}
+        for key, _tab_title, _full_name in ALGORITHM_SPECS:
+            model = self._models.get(key)
+            algo_counts[key] = (
+                summarize_petri_net(model.net, model.im, model.fm)
+                if model is not None
+                else None
+            )
+
+        rows: list[dict[str, str]] = []
+        for param_label, attr_name, is_soundness in metric_rows:
+            row: dict[str, str] = {"Parameter": param_label}
+            for key, _tab_title, full_name in ALGORITHM_SPECS:
+                report = self._reports.get(key)
+                if report is not None:
+                    val = self._format_comparison_metric(
+                        getattr(report, attr_name), is_soundness=is_soundness
+                    )
+                elif self._models.get(key) is not None:
+                    val = "Menghitung..."
+                else:
+                    val = "-"
+                row[full_name] = val
+            rows.append(row)
+
+        for param_label, count_key in struct_rows:
+            row = {"Parameter": param_label}
+            for key, _tab_title, full_name in ALGORITHM_SPECS:
+                counts = algo_counts.get(key)
+                row[full_name] = f"{counts[count_key]:,}" if counts is not None else "-"
+            rows.append(row)
+
+        self.comparison_model.set_dataframe(pd.DataFrame(rows, columns=columns))
+
     def _refresh_history_table(self) -> None:
         columns = [
             "No",
@@ -1766,6 +1969,12 @@ class DiscoveryPanel(QWidget):
             ("Algoritma", f"{rec.algorithm} ({format_params_text(rec.algorithm, rec.params)})"),
             ("Versi PM4Py", rec.pm4py_version),
             ("Waktu Discovery", f"{rec.discovery_seconds:.4f} detik"),
+            (
+                "Struktur Petri Net",
+                f"{rec.n_places:,} place · {rec.n_transitions:,} transisi "
+                f"({rec.n_visible_transitions:,} visible, {rec.n_silent_transitions:,} silent) · "
+                f"{rec.n_arcs:,} arc",
+            ),
             ("Soundness", format_soundness_label(rec.soundness)),
             ("Fitness", format_numeric_metric(rec.fitness, precision=4)),
             ("Precision", format_numeric_metric(rec.precision, precision=4)),

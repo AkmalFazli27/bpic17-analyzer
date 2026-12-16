@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from bpic17 import config
 from bpic17.models import AnalysisResult
 
 SUMMARY_COLUMNS = [
@@ -60,6 +61,43 @@ def export_summary(results: list[AnalysisResult], path: str) -> None:
     frame.to_csv(path, index=False, encoding="utf-8-sig")
 
 
+def export_event_log_xes(df: pd.DataFrame, path: str | Path) -> Path:
+    """Ekspor event log aktif (DataFrame) ke format standar XES (.xes)."""
+    if df is None or df.empty:
+        raise ValueError("Event log kosong; tidak dapat diekspor ke XES.")
+
+    missing = [col for col in config.REQUIRED_COLUMNS if col not in df.columns]
+    if missing:
+        raise ValueError(
+            "Kolom wajib tidak ditemukan untuk ekspor XES: " + ", ".join(missing)
+        )
+
+    target = Path(path)
+    if target.exists() and target.is_dir():
+        raise IsADirectoryError(f"Tujuan ekspor adalah direktori: {target}")
+    if target.suffix.lower() != ".xes":
+        target = target.with_suffix(".xes")
+
+    export_df = df.drop(
+        columns=[config.ORDER, config.ORIGINAL_TIMESTAMP],
+        errors="ignore",
+    ).copy()
+    export_df[config.CASE_ID] = export_df[config.CASE_ID].astype(str)
+    export_df[config.ACTIVITY] = export_df[config.ACTIVITY].astype(str)
+    export_df[config.TIMESTAMP] = pd.to_datetime(
+        export_df[config.TIMESTAMP], errors="coerce", utc=True
+    )
+
+    import pm4py
+
+    event_log = pm4py.convert_to_event_log(
+        export_df, case_id_key=config.CASE_ID
+    )
+    _ensure_parent(target)
+    pm4py.write_xes(event_log, str(target), show_progress_bar=False)
+    return target
+
+
 def export_cases(
     result: AnalysisResult,
     path: str,
@@ -95,3 +133,40 @@ def export_cases(
 
     _ensure_parent(path)
     frame.to_csv(path, index=False, encoding="utf-8-sig")
+
+
+def export_event_log_xes(df: pd.DataFrame, path: str | Path) -> Path:
+    """Ekspor event log aktif (DataFrame) ke format standar XES (.xes)."""
+    if df is None or df.empty:
+        raise ValueError("Event log kosong; tidak dapat diekspor ke XES.")
+
+    missing = [col for col in config.REQUIRED_COLUMNS if col not in df.columns]
+    if missing:
+        raise ValueError(
+            "Kolom wajib tidak ditemukan untuk ekspor XES: " + ", ".join(missing)
+        )
+
+    target = Path(path)
+    if target.exists() and target.is_dir():
+        raise IsADirectoryError(f"Tujuan ekspor adalah direktori: {target}")
+    if target.suffix.lower() != ".xes":
+        target = target.with_suffix(".xes")
+
+    export_df = df.drop(
+        columns=[config.ORDER, config.ORIGINAL_TIMESTAMP],
+        errors="ignore",
+    ).copy()
+    export_df[config.CASE_ID] = export_df[config.CASE_ID].astype(str)
+    export_df[config.ACTIVITY] = export_df[config.ACTIVITY].astype(str)
+    export_df[config.TIMESTAMP] = pd.to_datetime(
+        export_df[config.TIMESTAMP], errors="coerce", utc=True
+    )
+
+    import pm4py
+
+    event_log = pm4py.convert_to_event_log(
+        export_df, case_id_key=config.CASE_ID
+    )
+    _ensure_parent(target)
+    pm4py.write_xes(event_log, str(target), show_progress_bar=False)
+    return target

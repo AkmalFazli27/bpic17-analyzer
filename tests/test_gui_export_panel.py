@@ -40,6 +40,7 @@ def test_export_panel_initial_disabled_state(qt_app):
     panel = ExportPanel(state, runner)
 
     assert not panel.export_log_button.isEnabled()
+    assert not panel.export_xes_button.isEnabled()
     assert not panel.export_overview_button.isEnabled()
     assert not panel.export_variants_button.isEnabled()
     assert not panel.overview_combo.isEnabled()
@@ -55,6 +56,7 @@ def test_export_panel_enables_when_dataset_loaded(qt_app):
     state.set_dataset(df, _log_info(df))
 
     assert panel.export_log_button.isEnabled()
+    assert panel.export_xes_button.isEnabled()
     assert panel.export_overview_button.isEnabled()
     assert panel.export_variants_button.isEnabled()
     assert panel.overview_combo.isEnabled()
@@ -90,7 +92,14 @@ def test_export_panel_writes_csv_outputs(qt_app, tmp_path):
     var_df = pd.read_csv(var_path)
     assert len(var_df) == 2
     assert "trace_pattern" in var_df.columns
+
+    xes_path = tmp_path / "sublog.xes"
+    assert panel.export_xes_to_path(xes_path)
+    assert xes_path.is_file()
     assert "Sukses" in panel.feedback_label.text()
+
+    assert not panel.export_xes_to_path(tmp_path)
+    assert "Gagal" in panel.feedback_label.text()
 
 
 def test_export_panel_handles_error_gracefully(qt_app, tmp_path):

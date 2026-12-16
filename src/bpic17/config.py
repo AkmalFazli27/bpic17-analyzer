@@ -4,6 +4,7 @@ TIMESTAMP = "time:timestamp"
 LIFECYCLE = "lifecycle:transition"
 RESOURCE = "org:resource"
 ORDER = "_order"
+ORIGINAL_TIMESTAMP = "_original_timestamp"
 
 REQUIRED_COLUMNS = [CASE_ID, ACTIVITY, TIMESTAMP]
 OPTIONAL_COLUMNS = [LIFECYCLE, RESOURCE]

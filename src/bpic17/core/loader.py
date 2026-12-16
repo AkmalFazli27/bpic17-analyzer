@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 import pandas as pd
 
@@ -9,11 +11,65 @@ from bpic17.config import (
     CASE_ID,
     OPTIONAL_COLUMNS,
     ORDER,
+    ORIGINAL_TIMESTAMP,
     REQUIRED_COLUMNS,
     TIMESTAMP,
 )
 from bpic17.core.log_schema import ColumnMapping, ColumnMappingError
 from bpic17.models import LogInfo, ValidationReport
+
+_TZ_SUFFIX_RE = re.compile(r"(?:Z|[+-]\d{2}:?\d{2})$")
+
+
+def _local_tag(tag: str) -> str:
+    if "}" in tag:
+        return tag.rsplit("}", 1)[-1]
+    return tag
+
+
+def _strip_tz_suffix(raw_value: str) -> str:
+    return _TZ_SUFFIX_RE.sub("", raw_value.strip())
+
+
+def _extract_original_timestamps(
+    source: Path, timestamp_key: str
+) -> list[str | None] | None:
+    """Stream XES events to capture raw timestamp strings without UTC shift."""
+    try:
+        try:
+            from lxml import etree as xml_parser  # type: ignore[import-not-found]
+        except ImportError:
+            xml_parser = ET
+
+        timestamps: list[str | None] = []
+        in_event = False
+        current_ts: str | None = None
+
+        for event_kind, elem in xml_parser.iterparse(
+            str(source), events=("start", "end")
+        ):
+            tag = _local_tag(str(elem.tag))
+            if event_kind == "start":
+                if tag == "event":
+                    in_event = True
+                    current_ts = None
+            else:
+                if in_event and tag == "date" and elem.attrib.get("key") == timestamp_key:
+                    if current_ts is None:
+                        raw_val = elem.attrib.get("value")
+                        if raw_val is not None:
+                            current_ts = _strip_tz_suffix(str(raw_val))
+                elif tag == "event" and in_event:
+                    timestamps.append(current_ts)
+                    in_event = False
+                    current_ts = None
+                    elem.clear()
+                elif tag == "trace":
+                    elem.clear()
+
+        return timestamps
+    except Exception:
+        return None
 
 
 def load_xes(path: str, progress_cb=None) -> tuple[pd.DataFrame, LogInfo]:
@@ -84,6 +140,15 @@ def load_mapped_xes(
 
     df[CASE_ID] = df[CASE_ID].astype("string")
     df[ACTIVITY] = df[ACTIVITY].astype("string")
+    original_ts = _extract_original_timestamps(source, mapping.timestamp)
+    if (
+        original_ts is not None
+        and len(original_ts) == len(df)
+        and any(val is not None for val in original_ts)
+    ):
+        df[ORIGINAL_TIMESTAMP] = pd.to_datetime(
+            original_ts, errors="coerce", format="mixed"
+        )
     df[ORDER] = range(len(df))
     df = df.sort_values([CASE_ID, TIMESTAMP, ORDER], kind="stable").reset_index(drop=True)
     df.attrs["column_mapping"] = mapping

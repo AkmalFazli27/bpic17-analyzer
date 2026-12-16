@@ -3,7 +3,12 @@ from __future__ import annotations
 import pandas as pd
 
 from bpic17 import config
-from bpic17.export.exporter import export_cases, export_summary
+from bpic17.core.loader import load_xes
+from bpic17.export.exporter import (
+    export_cases,
+    export_event_log_xes,
+    export_summary,
+)
 from bpic17.explorer.case_detail import (
     case_memberships,
     get_case_events,
@@ -345,3 +350,43 @@ def test_export_uses_utf8_sig(tmp_path):
 
     assert summary_path.read_bytes().startswith(b"\xef\xbb\xbf")
     assert cases_path.read_bytes().startswith(b"\xef\xbb\xbf")
+
+
+def test_export_event_log_xes_round_trip(tmp_path):
+    df = pd.DataFrame(
+        {
+            config.CASE_ID: pd.Series(["C1", "C1", "C2"], dtype="string"),
+            config.ACTIVITY: pd.Series(["A_SUBMITTED", "A_PREACCEPTED", "A_DECLINED"], dtype="string"),
+            config.TIMESTAMP: pd.to_datetime(
+                ["2011-11-01T10:00:00Z", "2011-11-01T10:05:00Z", "2011-11-02T11:00:00Z"],
+                utc=True,
+            ),
+            config.LIFECYCLE: pd.Series(["COMPLETE", "COMPLETE", "COMPLETE"], dtype="string"),
+            "case:AMOUNT_REQ": [15000.0, 15000.0, 20000.0],
+            config.ORDER: [0, 1, 2],
+            config.ORIGINAL_TIMESTAMP: pd.to_datetime(
+                ["2011-11-01 11:00:00", "2011-11-01 11:05:00", "2011-11-02 12:00:00"]
+            ),
+        }
+    )
+    out = export_event_log_xes(df, tmp_path / "BPIC2012_A")
+    assert out.suffix == ".xes"
+    assert out.is_file()
+
+    reloaded, info = load_xes(str(out))
+    assert info.n_cases == 2
+    assert info.n_events == 3
+    assert set(reloaded[config.ACTIVITY]) == {"A_SUBMITTED", "A_PREACCEPTED", "A_DECLINED"}
+    assert "case:AMOUNT_REQ" in reloaded.columns
+    assert config.ORDER in reloaded.columns
+
+
+def test_export_event_log_xes_rejects_empty_and_dir(tmp_path):
+    import pytest
+
+    with pytest.raises(ValueError, match="kosong"):
+        export_event_log_xes(pd.DataFrame(), tmp_path / "empty.xes")
+
+    df = make_log([{"case": "C1", "activity": "A", "timestamp": "2020-01-01"}])
+    with pytest.raises(IsADirectoryError):
+        export_event_log_xes(df, tmp_path)

@@ -125,8 +125,45 @@ class TestAttributeFilter:
         assert d["attribute"] == "col"
         assert d["operator"] == "contains"
         assert d["value"] == "val"
+        assert d["value_max"] is None
         assert d["mode"] == "event"
         assert d["id"] == "test-id"
+
+    def test_starts_with_event_and_case_mode(self, df):
+        f_evt = AttributeFilter(config.ACTIVITY, "starts_with", "o_", mode="event")
+        res_evt = f_evt.apply(df)
+        assert set(res_evt[config.ACTIVITY].unique()) == {"O_Accepted", "O_Refused"}
+
+        f_case = AttributeFilter(config.ACTIVITY, "starts_with", "o_acc", mode="case")
+        res_case = f_case.apply(df)
+        assert set(res_case[config.CASE_ID].unique()) == {"A", "C"}
+
+    def test_between_inclusive_numeric(self):
+        num_df = pd.DataFrame(
+            {
+                config.CASE_ID: ["C1", "C1", "C2", "C3", "C4"],
+                config.ACTIVITY: ["A", "B", "A", "A", "A"],
+                "case:AMOUNT_REQ": [10000, 10000, 15000.5, 20000, 9999.99],
+            }
+        )
+        f = AttributeFilter("case:AMOUNT_REQ", "between", "10000", mode="case", value_max="20000")
+        res = f.apply(num_df)
+        assert set(res[config.CASE_ID].unique()) == {"C1", "C2", "C3"}
+
+    def test_between_validation_errors(self):
+        with pytest.raises(ValueError, match="maksimum"):
+            AttributeFilter("case:AMOUNT_REQ", "between", "10000")
+        with pytest.raises(ValueError, match="angka"):
+            AttributeFilter("case:AMOUNT_REQ", "between", "abc", value_max="20000")
+        with pytest.raises(ValueError, match="lebih besar"):
+            AttributeFilter("case:AMOUNT_REQ", "between", "25000", value_max="20000")
+
+    def test_exclude_case_mode(self, df):
+        # Case A & C contain O_Accepted; only Case B does not.
+        f = AttributeFilter(config.ACTIVITY, "equals", "O_Accepted", mode="exclude_case")
+        res = f.apply(df)
+        assert set(res[config.CASE_ID].unique()) == {"B"}
+        assert len(res) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +226,58 @@ class TestTimeframeFilter:
         f = TimeframeFilter(start_date="2020-01-01", end_date="2020-12-31")
         result = f.apply(pd.DataFrame())
         assert result.empty
+
+    def test_started_in_mode_retains_later_events(self, df):
+        # Case A starts Jan 1 (ends Jan 5), B starts Jan 3, C starts Feb 1
+        # With started_in [2020-01-01, 2020-01-02], only Case A qualifies and keeps Jan 5 event
+        f = TimeframeFilter(
+            start_date="2020-01-01 00:00:00",
+            end_date="2020-01-02 23:59:59",
+            mode="started_in",
+        )
+        result = f.apply(df)
+        assert set(result[config.CASE_ID].unique()) == {"A"}
+        assert len(result) == 3
+
+    def test_started_in_preserves_original_xes_timezone(self, tmp_path):
+        from bpic17.core.loader import load_xes
+
+        xes_path = tmp_path / "tz_sample.xes"
+        xes_path.write_text(
+            """<?xml version="1.0" encoding="UTF-8"?>
+<log xes.version="1.0" xmlns="http://www.xes-standard.org/">
+  <trace>
+    <string key="concept:name" value="C_NOV"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <date key="time:timestamp" value="2011-11-01T00:15:00.000+01:00"/>
+    </event>
+    <event>
+      <string key="concept:name" value="A_FINALIZED"/>
+      <date key="time:timestamp" value="2011-12-05T10:00:00.000+01:00"/>
+    </event>
+  </trace>
+  <trace>
+    <string key="concept:name" value="C_OCT"/>
+    <event>
+      <string key="concept:name" value="A_SUBMITTED"/>
+      <date key="time:timestamp" value="2011-10-31T23:45:00.000+01:00"/>
+    </event>
+  </trace>
+</log>""",
+            encoding="utf-8",
+        )
+        loaded_df, _ = load_xes(str(xes_path))
+        assert config.ORIGINAL_TIMESTAMP in loaded_df.columns
+
+        f = TimeframeFilter(
+            start_date="2011-11-01 00:00:00",
+            end_date="2011-11-30 23:59:59",
+            mode="started_in",
+        )
+        res = f.apply(loaded_df)
+        assert set(res[config.CASE_ID].unique()) == {"C_NOV"}
+        assert len(res) == 2
 
 
 # ---------------------------------------------------------------------------
