@@ -277,7 +277,7 @@ class VariantsPanel(QWidget):
         layout.addWidget(self.search_row)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal, self)
-        self.splitter.setHandleWidth(2)
+        self.splitter.setHandleWidth(6)
         self.splitter.setMinimumHeight(600)
 
         left_card = SectionCard(
@@ -290,6 +290,9 @@ class VariantsPanel(QWidget):
         self.variant_table.setObjectName("variantsTable")
         self.variant_table.setModel(self.variant_model)
         configure_table(self.variant_table, stretch=False, sortable=False)
+        self.variant_table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
         self.variant_table.setMinimumHeight(460)
         self.variant_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.variant_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
