@@ -11,6 +11,7 @@ from bpic17.mining.discovery import (
     format_marking,
     model_structure_counts,
     run_alpha,
+    run_heuristics,
     run_inductive,
 )
 from bpic17.mining.preprocess import prepare_log
@@ -109,22 +110,69 @@ def test_run_alpha_rejects_non_prepared():
 
 def test_run_alpha_and_inductive_share_signature(prepared_basic):
     alpha = run_alpha(prepared_basic)
+    heuristics = run_heuristics(prepared_basic)
     inductive = run_inductive(prepared_basic)
 
-    assert alpha.data_signature == inductive.data_signature
-    assert alpha.n_cases == inductive.n_cases
-    assert alpha.n_events == inductive.n_events
+    assert alpha.data_signature == heuristics.data_signature == inductive.data_signature
+    assert alpha.n_cases == heuristics.n_cases == inductive.n_cases
+    assert alpha.n_events == heuristics.n_events == inductive.n_events
+
+
+def test_run_heuristics_default_and_custom_params(prepared_basic):
+    default_res = run_heuristics(prepared_basic)
+    assert default_res.algorithm == "heuristics"
+    assert default_res.params == {
+        "dependency_threshold": 0.5,
+        "and_threshold": 0.65,
+        "loop_two_threshold": 0.5,
+    }
+    assert default_res.net is not None and default_res.im and default_res.fm
+
+    custom_res = run_heuristics(
+        prepared_basic,
+        dependency_threshold=0.7,
+        and_threshold=0.8,
+        loop_two_threshold=0.4,
+    )
+    assert custom_res.params == {
+        "dependency_threshold": 0.7,
+        "and_threshold": 0.8,
+        "loop_two_threshold": 0.4,
+    }
+
+
+def test_run_heuristics_validation_and_error_wrapping(prepared_basic, monkeypatch):
+    with pytest.raises(TypeError):
+        run_heuristics(object())
+    with pytest.raises(ValueError):
+        run_heuristics(prepared_basic, dependency_threshold=1.5)
+    with pytest.raises(ValueError):
+        run_heuristics(prepared_basic, and_threshold=-0.1)
+
+    def boom(log, **kwargs):
+        raise RuntimeError("heuristics boom")
+
+    monkeypatch.setattr(discovery.pm4py, "discover_petri_net_heuristics", boom)
+    with pytest.raises(DiscoveryError, match="heuristics"):
+        run_heuristics(prepared_basic)
 
 
 def test_model_structure_counts(prepared_basic):
     result = run_alpha(prepared_basic)
     counts = model_structure_counts(result)
 
-    assert set(counts) == {"places", "transitions", "arcs"}
+    assert set(counts) == {
+        "places",
+        "transitions",
+        "visible_transitions",
+        "silent_transitions",
+        "arcs",
+    }
     assert counts["places"] == len(result.net.places)
     assert counts["transitions"] == len(result.net.transitions)
+    assert counts["visible_transitions"] + counts["silent_transitions"] == counts["transitions"]
     assert counts["arcs"] == len(result.net.arcs)
-    assert all(value > 0 for value in counts.values())
+    assert counts["places"] > 0 and counts["transitions"] > 0 and counts["arcs"] > 0
 
 
 def test_format_marking_is_sorted_and_readable(prepared_basic):

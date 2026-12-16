@@ -1,6 +1,6 @@
-"""Discovery Petri net dengan Alpha Miner dan Inductive Miner PM4Py.
+"""Discovery Petri net dengan Alpha Miner, Heuristics Miner, dan Inductive Miner PM4Py.
 
-Kedua fungsi menerima ``PreparedLog`` yang sama sehingga log dan
+Ketiga fungsi menerima ``PreparedLog`` yang sama sehingga log dan
 preprocessing dijamin identik. Waktu discovery diukur hanya di sekitar
 pemanggilan algoritma PM4Py, tanpa impor, konversi log, atau render.
 """
@@ -82,21 +82,66 @@ def run_alpha(prepared: PreparedLog) -> ModelResult:
     )
 
 
+def _validate_threshold(name: str, value: float) -> float:
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{name} harus berupa angka 0.0-1.0.") from exc
+    if not 0.0 <= parsed <= 1.0:
+        raise ValueError(
+            f"{name} harus berada pada rentang 0.0 sampai 1.0, bukan {parsed}."
+        )
+    return parsed
+
+
+def run_heuristics(
+    prepared: PreparedLog,
+    dependency_threshold: float = 0.5,
+    and_threshold: float = 0.65,
+    loop_two_threshold: float = 0.5,
+) -> ModelResult:
+    """Jalankan Heuristics Miner PM4Py dengan parameter bawaan PM4Py."""
+    prepared = _require_prepared(prepared)
+    dep_th = _validate_threshold("dependency_threshold", dependency_threshold)
+    and_th = _validate_threshold("and_threshold", and_threshold)
+    loop_th = _validate_threshold("loop_two_threshold", loop_two_threshold)
+
+    start = time.perf_counter()
+    try:
+        net, im, fm = pm4py.discover_petri_net_heuristics(
+            prepared.log,
+            dependency_threshold=dep_th,
+            and_threshold=and_th,
+            loop_two_threshold=loop_th,
+        )
+    except Exception as exc:
+        raise DiscoveryError(
+            f"Discovery heuristics gagal: {type(exc).__name__}: {exc}"
+        ) from exc
+    seconds = _elapsed(start)
+
+    return _build_result(
+        prepared=prepared,
+        algorithm="heuristics",
+        params={
+            "dependency_threshold": dep_th,
+            "and_threshold": and_th,
+            "loop_two_threshold": loop_th,
+        },
+        net=net,
+        im=im,
+        fm=fm,
+        discovery_seconds=seconds,
+    )
+
+
 def run_inductive(
     prepared: PreparedLog,
     noise_threshold: float = 0.0,
 ) -> ModelResult:
     """Jalankan Inductive Miner PM4Py dengan ``noise_threshold`` bawaan 0.0."""
     prepared = _require_prepared(prepared)
-    try:
-        threshold = float(noise_threshold)
-    except (TypeError, ValueError) as exc:
-        raise ValueError("noise_threshold harus berupa angka 0.0-1.0.") from exc
-    if not 0.0 <= threshold <= 1.0:
-        raise ValueError(
-            "noise_threshold harus berada pada rentang 0.0 sampai 1.0, "
-            f"bukan {threshold}."
-        )
+    threshold = _validate_threshold("noise_threshold", noise_threshold)
 
     start = time.perf_counter()
     try:
@@ -122,11 +167,16 @@ def run_inductive(
 
 
 def model_structure_counts(model: ModelResult) -> dict[str, int]:
-    """Jumlah place, transition, dan arc untuk ditampilkan di UI."""
+    """Jumlah place, transition (visible & silent), dan arc untuk ditampilkan di UI."""
     net = model.net
+    transitions = getattr(net, "transitions", ()) or ()
+    silent = sum(1 for t in transitions if getattr(t, "label", None) is None)
+    visible = len(transitions) - silent
     return {
         "places": len(net.places),
-        "transitions": len(net.transitions),
+        "transitions": len(transitions),
+        "visible_transitions": visible,
+        "silent_transitions": silent,
         "arcs": len(net.arcs),
     }
 
@@ -154,5 +204,6 @@ __all__ = [
     "format_marking",
     "model_structure_counts",
     "run_alpha",
+    "run_heuristics",
     "run_inductive",
 ]

@@ -62,7 +62,7 @@ NAV_GROUPS: tuple[tuple[str, tuple[tuple[str, str, type[QWidget] | None, str], .
                 "Process Discovery",
                 "process_map",
                 DiscoveryPanel,
-                "Process Discovery (Alpha & Inductive), Petri net, soundness, dan metrik kualitas",
+                "Process Discovery (Alpha, Heuristics & Inductive), Petri net, soundness, dan metrik kualitas",
             ),
         ),
     ),
