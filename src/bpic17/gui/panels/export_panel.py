@@ -14,7 +14,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from bpic17 import config
 from bpic17.core.overview import build_overview
+from bpic17.export.exporter import export_event_log_xes
 from bpic17.filters.variation_filter import extract_variants
 from bpic17.gui.state import AppState, DatasetStatus
 from bpic17.gui.widgets.empty_state import EmptyState
@@ -95,12 +97,16 @@ class ExportPanel(QWidget):
             self.content,
         )
         log_desc = QLabel(
-            "Format CSV (UTF-8 BOM) dengan seluruh kolom atribut yang tersedia pada log aktif.",
+            "Simpan ke CSV (UTF-8 BOM) untuk analisis spreadsheet atau format XES (.xes) untuk dimuat kembali sebagai sublog.",
             log_card,
         )
         log_desc.setObjectName("mutedText")
         log_desc.setWordWrap(True)
         log_card.add_widget(log_desc)
+
+        log_btn_row = QHBoxLayout()
+        log_btn_row.setContentsMargins(0, 0, 0, 0)
+        log_btn_row.setSpacing(8)
 
         self.export_log_button = QPushButton(
             "Ekspor Event Log CSV...", log_card
@@ -109,7 +115,18 @@ class ExportPanel(QWidget):
         self.export_log_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.export_log_button.setToolTip("Simpan event log aktif ke file CSV")
         self.export_log_button.clicked.connect(self.export_log_dialog)
-        log_card.add_widget(self.export_log_button)
+        log_btn_row.addWidget(self.export_log_button, 1)
+
+        self.export_xes_button = QPushButton(
+            "Ekspor Event Log XES...", log_card
+        )
+        self.export_xes_button.setObjectName("exportXesButton")
+        self.export_xes_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.export_xes_button.setToolTip("Simpan sublog event aktif ke file XES (.xes)")
+        self.export_xes_button.clicked.connect(self.export_xes_dialog)
+        log_btn_row.addWidget(self.export_xes_button, 1)
+
+        log_card.add_layout(log_btn_row)
         content_layout.addWidget(log_card)
 
         overview_card = SectionCard(
@@ -181,6 +198,7 @@ class ExportPanel(QWidget):
         has_data = self.state.has_dataset and df is not None and not df.empty
 
         self.export_log_button.setEnabled(has_data)
+        self.export_xes_button.setEnabled(has_data)
         self.export_overview_button.setEnabled(has_data)
         self.export_variants_button.setEnabled(has_data)
         self.overview_combo.setEnabled(has_data)
@@ -214,7 +232,10 @@ class ExportPanel(QWidget):
         try:
             target = Path(path)
             target.parent.mkdir(parents=True, exist_ok=True)
-            df.to_csv(target, index=False, encoding="utf-8-sig")
+            export_df = df.drop(
+                columns=[config.ORIGINAL_TIMESTAMP], errors="ignore"
+            )
+            export_df.to_csv(target, index=False, encoding="utf-8-sig")
             self._last_error = ""
             self._set_feedback(
                 f"Sukses: {len(df):,} event berhasil disimpan ke {target}",
@@ -224,6 +245,25 @@ class ExportPanel(QWidget):
         except Exception as exc:
             self._last_error = str(exc)
             self._set_feedback(f"Gagal mengekspor event log: {exc}", "danger")
+            return False
+
+    def export_xes_to_path(self, path: str | Path) -> bool:
+        df = self.state.df
+        if not self.state.has_dataset or df is None or df.empty:
+            self._last_error = "Tidak ada event log aktif untuk diekspor."
+            self._set_feedback(f"Gagal: {self._last_error}", "danger")
+            return False
+        try:
+            saved = export_event_log_xes(df, path)
+            self._last_error = ""
+            self._set_feedback(
+                f"Sukses: {len(df):,} event berhasil diekspor ke XES {saved}",
+                "success",
+            )
+            return True
+        except Exception as exc:
+            self._last_error = str(exc)
+            self._set_feedback(f"Gagal mengekspor XES: {exc}", "danger")
             return False
 
     def export_overview_to_path(self, kind: str, path: str | Path) -> bool:
@@ -302,6 +342,21 @@ class ExportPanel(QWidget):
         if not file_path:
             return None
         if self.export_log_to_path(file_path):
+            return file_path
+        return None
+
+    def export_xes_dialog(self) -> str | None:
+        if not self.state.has_dataset or self.state.df is None:
+            return None
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Simpan Event Log Aktif (XES)",
+            "event_log_aktif.xes",
+            "XES Files (*.xes);;All Files (*)",
+        )
+        if not file_path:
+            return None
+        if self.export_xes_to_path(file_path):
             return file_path
         return None
 
